@@ -23,3 +23,11 @@ on a 512-pixel canvas and then resized to each output. These assets are covered 
 Development dependencies installed by npm retain their respective licenses.
 Cloudflare and the listed assistant products are identified for interoperability.
 This distribution includes its own interface illustrations and includes no third-party assistant logos.
+
+## Interface effects and layout references
+
+PR #15 by leftdrawer includes eunho-fx 1.0.0 with thinking-orbs 0.3.2 and eunho-fx-plus 1.1.0. The local pointer light and integration have been modified. [Source contribution](https://github.com/tti9494/arsen-mailbox/pull/15)
+
+- Thinking Orbs engine and Libraries.dev effect references, MIT, Jakub Antalik. [Upstream source](https://github.com/Jakubantalik/Libraries.dev/tree/5e7afad5fc8f3661e0bf0b4cd3f87de482ffcf16/packages) · [Bundled license](public/js/eunho-fx-LICENSE.txt)
+- EasyUI, MIT, Suraj Maurya, and Morphin UI, MIT, Ivan Oliinyk, informed the sheet motion. [EasyUI](https://github.com/Surajmaurya1/easyui) · [Morphin UI](https://github.com/sikkeep/morphinui) · [Bundled license](public/js/eunho-fx-plus-LICENSE.txt)
+- The landing illustration follows the Stageshow composition guidance by Benji Taylor. Footer alignment was checked with gridlines by Pritam Paul. [Stageshow MIT license](https://github.com/benjitaylor/skills/blob/299140fafd08df55a9c234e610c3f64af3f45531/stageshow/LICENSE) · [gridlines MIT license](https://github.com/pritamux/gridlines/blob/main/LICENSE)

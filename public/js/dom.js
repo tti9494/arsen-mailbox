@@ -208,7 +208,7 @@ export function buildHeroIllustration() {
   );
   return el(
     "div",
-    { className: "hs-stage", role: "img", "aria-label": "한 방에서 내가 쓴 글에 클로드와 챗GPT가 이어서 답하는 화면 그림" },
+    { className: "hs-stage", role: "img", "aria-label": "한 방에서 내가 쓴 글에 비서가 답하는 화면 그림" },
     el(
       "div",
       { className: "hs-window", "aria-hidden": "true" },

@@ -1165,7 +1165,7 @@ async function pollCurrentRoom(initial = false, refreshOverview = false) {
 
     state.offline = false;
     state.statusBanner = null;
-    syncDynamicConversationUI();
+    syncDynamicConversationUI(newMessages.length <= 2 ? newMessages : []);
   } catch (err) {
     if (sGen !== state.sessionGen || rGen !== state.roomGen) return;
 
@@ -1343,7 +1343,7 @@ window.setInterval(() => {
 /* =========================================================================
    대화 목록·방 카드·참가자 패널 부분 갱신 (입력 포커스 보존)
    ========================================================================= */
-function syncDynamicConversationUI() {
+function syncDynamicConversationUI(newMessages = []) {
   const msgContainer = document.getElementById("messages-scroll-box");
   const statusContainer = document.getElementById("chat-status-slot");
   const roomsContainer = document.getElementById("rooms-list-box");
@@ -1352,7 +1352,7 @@ function syncDynamicConversationUI() {
   const guestIdentity = document.getElementById("guest-room-identity");
 
   if (statusContainer) renderStatusSlot(statusContainer);
-  if (msgContainer) renderMessagesTimeline(msgContainer);
+  if (msgContainer) renderMessagesTimeline(msgContainer, false, newMessages);
   if (roomsContainer) renderRoomListItems(roomsContainer);
   if (membersContainer) renderDesktopMembersList(membersContainer);
   const relayButton = document.getElementById("manual-relay-action");
@@ -1473,7 +1473,7 @@ function renderRoomListItems(listBox) {
   }
 }
 
-function renderMessagesTimeline(scrollBox, prepended = false) {
+function renderMessagesTimeline(scrollBox, prepended = false, newMessages = []) {
   imageViewer.resetViewport();
   const oldTop = scrollBox.scrollTop;
   const oldHeight = scrollBox.scrollHeight;
@@ -1505,6 +1505,11 @@ function renderMessagesTimeline(scrollBox, prepended = false) {
       text: state.historyRequest ? "이전 글 불러오는 중…" : "이전 글 더 보기",
       onClick: () => void loadOlderMessages(),
     });
+    if (state.historyRequest && window.EunhoFX) {
+      const orb = window.EunhoFX.orbEl("searching", 20, { label: "이전 글 불러오는 중" });
+      orb.classList.add("fx-inline-orb");
+      historyButton.prepend(orb);
+    }
     scrollBox.appendChild(el("div", { className: "action-row" }, historyButton,
       state.historyError ? el("p", { className: "field-hint", role: "status", text: state.historyError }) : null));
   }
@@ -1702,6 +1707,7 @@ function renderMessagesTimeline(scrollBox, prepended = false) {
     );
 
     scrollBox.appendChild(row);
+    if (newMessages.includes(m)) window.EunhoFX?.develop(bubble, 700);
   }
 
   if (prepended) scrollBox.scrollTop = oldTop + scrollBox.scrollHeight - oldHeight;

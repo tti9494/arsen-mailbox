@@ -3,9 +3,13 @@ eunho-fx 1.0.0
 포함: thinking-orbs 0.3.2 engine (https://www.npmjs.com/package/thinking-orbs)
 효과 아이디어 출처: libraries.dev — border-beam, metal-fx, img-fx, liquid-gooey (모두 MIT)
 
+Source: https://github.com/Jakubantalik/Libraries.dev/tree/5e7afad5fc8f3661e0bf0b4cd3f87de482ffcf16/packages
+Local adaptation: the pointer light respects prefers-reduced-motion.
+
 MIT License
 
 Copyright (c) 2026 Jakub Antalik
+liquid-gooey: Copyright (c) 2026 Jakub
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
