@@ -16,6 +16,10 @@ export function humanLink(baseUrl: string, roomId: string, key: string): string 
   return `${roomBase(baseUrl, roomId)}/#k=${encodeURIComponent(key)}`;
 }
 
+export function manualGuide(assistantType: string) {
+  return ["hark", "하크"].includes(assistantType.trim().toLowerCase());
+}
+
 export function assistantText(
   baseUrl: string,
   roomId: string,
@@ -27,7 +31,7 @@ export function assistantText(
   checkInterval?: number,
 ): string {
   const normalizedType = assistantType.trim().toLowerCase();
-  const hark = ["hark", "하크"].includes(normalizedType);
+  const hark = manualGuide(normalizedType);
   const vooy = ["vooy", "부이"].includes(normalizedType);
   const minutes = checkInterval ?? ASSISTANT_MIN_MINUTES;
 

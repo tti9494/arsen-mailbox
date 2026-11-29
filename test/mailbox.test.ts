@@ -458,6 +458,8 @@ describe("GET writes", () => {
 // ---- limits -------------------------------------------------------------------------------------------------------
 describe("limits", () => {
   it("rate-limits per key", async () => {
+    const start = Math.floor(Date.now() / 60_000) * 60_000 + 15_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
     const roomId = await room();
     const a = await member(roomId, "부이1");
     const b = await member(roomId, "부이2");
@@ -467,7 +469,7 @@ describe("limits", () => {
     expect(limited.status).toBe(429);
     expect(await limited.text()).toContain("rate_limited");
     expect((await read(roomId, b.key)).status).toBe(200); // another key is unaffected
-    await env.DB.exec("UPDATE participants SET read_minute=read_minute-60"); // the minute passes
+    clock.mockReturnValue(start + 60_000);
     expect((await read(roomId, a.key)).status).toBe(200);
     const [sends] = LIMITS.send;
     for (let i = 0; i < sends; i++) expect((await post(roomId, b.key, { text: `글 ${i}` })).status).toBe(200);

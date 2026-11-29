@@ -10,7 +10,8 @@ import { reusableTicket, verifyReusableTicket } from "./send-confirmation";
 import { requireSql, refusal } from "./transaction";
 import { rejectRecentlyDenied, rememberDenied } from "./auth-window";
 import { api, apiError, serveAsset } from "./v2";
-import { assistantText, humanLink } from "./guide";
+import { recordKeyIssuance } from "./key-issuance";
+import { assistantText, humanLink, manualGuide } from "./guide";
 import { cleanName, cleanText, isPreviewBot, LIMITS, Refused } from "./policy";
 import {
   decorateQuestionStates, hasRelay, questionContext, questionStates, RELAY_ROWS, relayTurns,
@@ -358,6 +359,7 @@ export interface Participant extends SpaceReadUsage {
   room_owner: string;
   image_revision: number;
   delivery: string;
+  issued_delivery: string | null;
   name: string;
   kind: string;
   last_read_id: number;
@@ -403,11 +405,12 @@ export async function authenticate(
     throw new Refused("key_missing");
   }
   const who = await env.DB.prepare(
-    "SELECT p.id, p.room_id, r.name AS room_name,r.owner_id AS room_owner,r.image_revision,p.delivery,p.name, p.kind, p.last_read_id,p.scan_next_id,p.scan_next_rev," +
+    "SELECT p.id, p.room_id, r.name AS room_name,r.owner_id AS room_owner,r.image_revision,i.delivery AS issued_delivery,p.delivery,p.name, p.kind, p.last_read_id,p.scan_next_id,p.scan_next_rev," +
       " p.last_read_at,p.read_guard_at,p.cooldown_armed,p.read_minute,p.read_count,p.key_hash,p.key_epoch,p.ticket_generation," +
       " s.id AS space_id,s.request_day,s.request_count,s.request_write_estimate,s.request_minute,s.request_minute_count," +
       " CASE WHEN s.id IS NULL THEN 30 ELSE s.retention_days END AS retention_days,COALESCE(s.retention_rev,0) AS retention_rev" +
       " FROM participants p JOIN rooms r ON r.id = p.room_id LEFT JOIN spaces s ON s.id=r.owner_id" +
+      " LEFT JOIN participant_key_issuance i ON i.participant_id=p.id AND i.key_hash=p.key_hash" +
       " WHERE (s.id IS NULL OR s.status='active') AND p.is_owner=0 AND p.key_hash = ? AND p.revoked = 0 AND p.key_epoch = ?",
   )
     .bind(hash, epoch)
@@ -420,7 +423,7 @@ export async function authenticate(
     }
     throw new Refused("forbidden");
   }
-  if (new URL(request.url).searchParams.has("k") && who.space_id && who.delivery !== "get")
+  if (new URL(request.url).searchParams.has("k") && (who.issued_delivery === "header" || who.issued_delivery === "manual"))
     throw new Refused("forbidden");
   if (bucket === "read") {
     if (!deferRead) await takeParticipantRead(env.DB, who.id, nowSeconds(), who.space_id,
@@ -907,6 +910,7 @@ async function participantImage(request: Request, env: Env, url: URL, room: stri
   }
   if (messageId && request.method === "GET") {
     const who = await authenticate(env, request, room, keyFrom(request, url), "read", true);
+    if (url.searchParams.has("k") && who.space_id && who.delivery !== "get") throw new Refused("forbidden");
     await takeParticipantRead(env.DB, who.id, nowSeconds(), who.space_id,
       spaceDailyWriteLimit(env.SPACE_DAILY_WRITE_LIMIT), 3);
     const guards = [requireSql(env.DB, "forbidden", STILL_VALID + " AND " + EPOCH_NOT_LOWERED,
@@ -1076,6 +1080,7 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
     const owner = await ownerOf(request, env, request.method === "POST" && !revoking ? STOP_MUTATIONS : STOP_TRAFFIC);
     const base = env.PUBLIC_BASE_URL || url.origin;
     const atype = typeof data.assistant_type === "string" ? data.assistant_type : "";
+    const legacyMode = manualGuide(atype) ? "manual" : "both";
     const now = nowSeconds();
     // /admin/rooms
     if (parts.length === 2 && parts[1] === "rooms" && request.method === "POST") {
@@ -1109,6 +1114,7 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
       if (data.kind !== "human" && data.kind !== "assistant") throw new Refused("kind_invalid");
       const epoch = await currentEpoch(env);
       const key = newKey("amk_");
+      const hash = await sha256hex(key);
       const pid = newId();
       let inserted: D1Result;
       try {
@@ -1117,7 +1123,8 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
             "INSERT INTO participants (id, room_id, name, kind, key_hash, created_at, key_epoch)" +
               " SELECT ?, ?, ?, ?, ?, ?, ? WHERE " +
               EPOCH_NOT_LOWERED + " RETURNING id",
-          ).bind(pid, roomId, name, data.kind, await sha256hex(key), now, epoch, epoch),
+          ).bind(pid, roomId, name, data.kind, hash, now, epoch, epoch),
+          recordKeyIssuance(env.DB, pid, legacyMode, hash),
           requireSql(env.DB, "quota", "(SELECT count(*) FROM (SELECT 1 FROM participants WHERE room_id=? LIMIT ?))<=?",
             roomId, MAX_ROOM_PARTICIPANTS + 1, MAX_ROOM_PARTICIPANTS),
           env.DB.prepare(RAISE_FLOOR).bind(epoch),
@@ -1147,10 +1154,12 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
       // reissue binds the new key to the current, valid KEY_EPOCH (the post-restore path, review P1-3)
       const epoch = await currentEpoch(env);
       const key = newKey("amk_");
+      const hash = await sha256hex(key);
       const [updated] = await env.DB.batch([
         env.DB.prepare(
           "UPDATE participants SET key_hash = ?, revoked = 0, key_epoch = ? WHERE id = ? AND " + EPOCH_NOT_LOWERED + " RETURNING id",
-        ).bind(await sha256hex(key), epoch, pid, epoch),
+        ).bind(hash, epoch, pid, epoch),
+        recordKeyIssuance(env.DB, pid, legacyMode, hash),
         env.DB.prepare("DELETE FROM send_tickets WHERE participant_id = ?").bind(pid),
         env.DB.prepare(RAISE_FLOOR).bind(epoch),
       ]);

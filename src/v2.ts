@@ -1,3 +1,4 @@
+import { recordKeyIssuance } from "./key-issuance";
 import { ASSISTANT_DEFAULTS, assistantDefault, DEFAULT_INTERVAL_MINUTES } from "../public/js/assistant-defaults.js";
 import {
   allow,
@@ -561,6 +562,7 @@ async function members(
         profileText(body.device_label, 64, true) ?? null, profileText(body.role_note, 240) ?? null, space.id),
     );
   }
+  guards.push(recordKeyIssuance(db, pid));
   const rows = (
     await db.batch([
       ...guards,
@@ -574,7 +576,7 @@ async function members(
   const p = rows.results[0] as {
     name: string;
     kind: string;
-    ai_type: string;
+    ai_type: string | null;
     delivery: string;
     interval_minutes: number | null;
     room_name: string;
@@ -589,7 +591,7 @@ async function members(
     p.name,
     p.kind,
     key,
-    p.ai_type,
+    p.ai_type ?? "other",
     p.delivery,
     p.kind === "assistant" ? effectiveInterval : undefined,
   );

@@ -421,6 +421,8 @@ describe("rooms, participants and messages", () => {
       "GET", header.key)).status).toBe(200);
 
     const getRead = await member(r.room_id, s.key, "주소 읽기", "assistant", "get");
+    expect(await db.prepare("SELECT delivery,issued_at FROM participant_key_issuance WHERE participant_id=?")
+      .bind(getRead.participant_id).first()).toMatchObject({ delivery: "get", issued_at: expect.any(Number) });
     const read = await call(`${root}/read?k=${encodeURIComponent(getRead.key)}`);
     expect(read.status).toBe(200);
     expect(await read.text()).toContain("# 새 글:");
@@ -828,7 +830,7 @@ describe("rooms, participants and messages", () => {
     await purge(local);
     expect(await db.prepare("SELECT 1 FROM rooms WHERE id=?").bind(r.room_id).first()).toBeNull();
   });
-  it("preserves legacy room, participant, message ids and credentials across owner migration", async () => {
+  it.each([true, false])("preserves legacy addresses across owner migration and header rotation (receipt=%s)", async (recorded) => {
     const headers = { authorization: "Bearer " + env.TEST_OWNER_KEY, "content-type": "application/json" };
     const admin = (path: string, body: unknown) =>
       worker.fetch(
@@ -837,10 +839,24 @@ describe("rooms, participants and messages", () => {
       );
     const r = await ok(admin("/admin/rooms", { name: "기존 방" }));
     const p = await ok(admin("/admin/rooms/" + r.room_id + "/participants", { name: "공간 주인", kind: "assistant" }));
-    const old = await ok(call("/r/" + r.room_id + "/send", "POST", p.key, { text: "보존할 글" }));
-    expect((await call(`/r/${r.room_id}/read?k=${encodeURIComponent(p.key)}`)).status).toBe(200);
-    await db.prepare("UPDATE participants SET last_read_id=0,last_read_at=NULL,first_read_at=NULL,read_guard_at=NULL," +
-      "cooldown_armed=0,read_minute=0,read_count=0 WHERE id=?").bind(p.participant_id).run();
+    const path = "/admin/rooms/" + r.room_id + "/participants/" + p.participant_id + "/reissue";
+    await db.prepare("UPDATE participant_key_issuance SET issued_at=1 WHERE participant_id=?").bind(p.participant_id).run();
+    const manual = await ok(admin(path, { assistant_type: "하크" }));
+    const manualReceipt = await db.prepare("SELECT issued_at FROM participant_key_issuance WHERE participant_id=? AND delivery='manual'")
+      .bind(p.participant_id).first<number>("issued_at");
+    expect(manualReceipt).toBeGreaterThan(1);
+    expect(manual.assistant_text).not.toContain("/read?k=");
+    expect((await call(`/r/${r.room_id}/read?k=${manual.key}`)).status).toBe(403);
+    const current = await ok(admin(path, {}));
+    const address = new URL(current.assistant_text.match(/https?:\/\/\S+\/read\?k=\S+/)![0]);
+    const readAddress = address.pathname + address.search;
+    const receipt = () => db.prepare("SELECT delivery,issued_at FROM participant_key_issuance WHERE participant_id=?")
+      .bind(p.participant_id).first();
+    expect(await receipt()).toMatchObject({ delivery: "both", issued_at: expect.any(Number) });
+    // An installation upgraded from an older worker has no issuance receipt for this key.
+    if (!recorded) await db.prepare("DELETE FROM participant_key_issuance WHERE participant_id=?").bind(p.participant_id).run();
+    expect((await call(readAddress)).status).toBe(200);
+    const old = await ok(call("/r/" + r.room_id + "/send", "POST", current.key, { text: "보존할 글" }));
     const key = newKey("ams_"),
       id = "migrated";
     await migrateOwnerRows(
@@ -854,7 +870,10 @@ describe("rooms, participants and messages", () => {
     expect((await ok(call("/api/me", "GET", key))).usage.messages_today).toBe(1);
     const list = await ok(call("/api/rooms", "GET", key));
     expect(list.rooms.some((row) => row.room_id === r.room_id && row.last_message === "보존할 글")).toBe(true);
-    const text = await (await call("/r/" + r.room_id + "/read", "GET", p.key)).text();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600_000);
+    const migrated = await call(readAddress);
+    expect(migrated.status).toBe(200);
+    const text = await migrated.text();
     expect(text.includes("[" + old.id + "]") && text.includes("보존할 글")).toBe(true);
     expect(
       (await ok(call("/api/rooms/" + r.room_id + "/participants", "GET", key))).participants.some(
@@ -867,6 +886,15 @@ describe("rooms, participants and messages", () => {
       is_owner: false,
     });
     expect(roster.find((row) => row.is_owner)?.name).toBe("공간 주인");
+    const rotated = await ok(call(`/api/rooms/${r.room_id}/participants/${p.participant_id}/reissue`, "POST", key, { delivery: "header" }));
+    expect(rotated.connection_text).toContain("X-Mailbox-Key: " + rotated.key);
+    expect(rotated.connection_text).not.toContain("/read?k=");
+    expect(await receipt()).toMatchObject({ delivery: "header", issued_at: expect.any(Number) });
+    expect((await call(readAddress)).status).toBe(403);
+    const messages = `/r/${r.room_id}/messages`;
+    expect((await call(messages, "GET", current.key)).status).toBe(403);
+    expect((await call(messages + "?k=" + rotated.key)).status).toBe(403);
+    expect((await call("/r/" + r.room_id + "/send", "POST", rotated.key, { text: "새 열쇠로 보내기" })).status).toBe(200);
     await denied(admin("/admin/rooms", { name: "이전 끝" }), 403, "forbidden");
   });
 });
