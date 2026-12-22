@@ -1,6 +1,5 @@
-/* ARSEN 우편함 v2.2 — 대화창 5스킨 · 글자크기 · 줄간격 · 컴팩트 · 대화 설정 시트 스타일
+/* ARSEN 우편함 v2.2 — 대화창 스킨 · 글자크기 · 줄간격 · 컴팩트 · 대화 설정 시트 스타일
  * - 엄격 CSP(default-src 'self') 완전 준수: 인라인 style 속성 0건, 오직 data-* 속성과 CSS 변수로만 제어
- * - 5스킨: arsen(아르센 서재) / sunlit(햇살 말풍선) / sky(하늘 말풍선) / workspace(작업실) / forest(포레스트 민트)
  * - 밝기(system / light / dark)와 스킨 완전 독립 결합 (:root[data-theme] 및 prefers-color-scheme 동시 대응)
  */
 
@@ -47,13 +46,13 @@
   --chat-code-mine-ink: #16282A;
 
   --chat-chip-mine-bg: #FBF9F4;
-  --chat-chip-mine-border: #2F5D62;
+  --chat-chip-mine-border: var(--accent);
   --chat-chip-mine-ink: #1E3E42;
 
   --chat-workspace-bar-other: #5A6B7B;
-  --chat-workspace-bar-mine: #2F5D62;
-  --chat-workspace-me-badge-bg: #2F5D62;
-  --chat-workspace-me-badge-ink: #FBF9F4;
+  --chat-workspace-bar-mine: var(--accent);
+  --chat-workspace-me-badge-bg: var(--accent);
+  --chat-workspace-me-badge-ink: var(--accent-ink);
 }
 
 :root[data-theme="dark"] {
@@ -80,13 +79,13 @@
   --chat-code-mine-ink: #EAF4F2;
 
   --chat-chip-mine-bg: #162426;
-  --chat-chip-mine-border: #7FB3AE;
+  --chat-chip-mine-border: var(--accent);
   --chat-chip-mine-ink: #D5ECE9;
 
   --chat-workspace-bar-other: #8A99A8;
-  --chat-workspace-bar-mine: #7FB3AE;
-  --chat-workspace-me-badge-bg: #7FB3AE;
-  --chat-workspace-me-badge-ink: #15171A;
+  --chat-workspace-bar-mine: var(--accent);
+  --chat-workspace-me-badge-bg: var(--accent);
+  --chat-workspace-me-badge-ink: var(--accent-ink);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -114,13 +113,13 @@
     --chat-code-mine-ink: #EAF4F2;
 
     --chat-chip-mine-bg: #162426;
-    --chat-chip-mine-border: #7FB3AE;
+    --chat-chip-mine-border: var(--accent);
     --chat-chip-mine-ink: #D5ECE9;
 
     --chat-workspace-bar-other: #8A99A8;
-    --chat-workspace-bar-mine: #7FB3AE;
-    --chat-workspace-me-badge-bg: #7FB3AE;
-    --chat-workspace-me-badge-ink: #15171A;
+    --chat-workspace-bar-mine: var(--accent);
+    --chat-workspace-me-badge-bg: var(--accent);
+    --chat-workspace-me-badge-ink: var(--accent-ink);
   }
 }
 
@@ -167,7 +166,7 @@
 }
 
 /* =========================================================================
-   3. 5종 스킨 팔레트 정의 (라이트 / 다크 / 시스템 다크 완전 독립 결합)
+   3. 스킨 팔레트 정의 (라이트 / 다크 / 시스템 다크 완전 독립 결합)
    ========================================================================= */
 
 /* --- 스킨 1: 아르센 서재 (arsen) --- */
@@ -204,8 +203,24 @@
   --chat-code-mine-border: #9AC0BB;
   --chat-code-mine-ink: #16282A;
   --chat-chip-mine-bg: #FBF9F4;
-  --chat-chip-mine-border: #2F5D62;
+  --chat-chip-mine-border: var(--accent);
   --chat-chip-mine-ink: #1E3E42;
+}
+
+:root[data-paper][data-chat-skin="arsen"],
+:root[data-paper] .chat-skin-preview[data-preview-skin="arsen"] {
+  --chat-canvas-bg: var(--bg);
+  --chat-canvas-ink: var(--text);
+  --chat-canvas-muted: var(--muted);
+  --chat-canvas-line: var(--line);
+  --chat-topbar-bg: var(--surface);
+  --chat-topbar-line: var(--line);
+  --chat-strip-bg: var(--surface-subtle);
+  --chat-composer-bg: var(--surface);
+  --chat-composer-input-bg: var(--bg);
+  --chat-composer-line: var(--line-strong);
+  --chat-bubble-mine-bg: var(--accent-soft);
+  --chat-chip-mine-border: var(--accent);
 }
 
 :root[data-theme="dark"][data-chat-skin="arsen"],
@@ -241,7 +256,7 @@
   --chat-code-mine-border: #385B5E;
   --chat-code-mine-ink: #EAF4F2;
   --chat-chip-mine-bg: #162426;
-  --chat-chip-mine-border: #7FB3AE;
+  --chat-chip-mine-border: var(--accent);
   --chat-chip-mine-ink: #D5ECE9;
 }
 
@@ -279,7 +294,7 @@
     --chat-code-mine-border: #385B5E;
     --chat-code-mine-ink: #EAF4F2;
     --chat-chip-mine-bg: #162426;
-    --chat-chip-mine-border: #7FB3AE;
+    --chat-chip-mine-border: var(--accent);
     --chat-chip-mine-ink: #D5ECE9;
   }
 }
@@ -779,6 +794,114 @@
   }
 }
 
+/* --- 스킨 6: 라일락 잉크 (lilac) --- */
+:root[data-chat-skin="lilac"],
+.chat-skin-preview[data-preview-skin="lilac"],
+.chat-skin-card[data-skin-option="lilac"] {
+  --chat-canvas-bg: #F1EDF8;
+  --chat-canvas-ink: #281D3D;
+  --chat-canvas-muted: #554669;
+  --chat-canvas-line: #DBD0E9;
+  --chat-topbar-bg: #FBF8FF;
+  --chat-topbar-line: #DBD0E9;
+  --chat-strip-bg: #EAE2F4;
+  --chat-strip-ink: #514267;
+  --chat-composer-bg: #FBF8FF;
+  --chat-composer-input-bg: #F6F1FC;
+  --chat-composer-line: #8D77A9;
+  --chat-bubble-other-bg: #FCFAFF;
+  --chat-bubble-other-border: #D7CCE8;
+  --chat-bubble-other-ink: #2A203B;
+  --chat-bubble-other-muted: #59496A;
+  --chat-bubble-other-divider: #C9B9DF;
+  --chat-bubble-mine-bg: #DFD0F7;
+  --chat-bubble-mine-border: #9B80C7;
+  --chat-bubble-mine-ink: #2C1947;
+  --chat-bubble-mine-muted: #51376F;
+  --chat-bubble-mine-divider: #B49AD9;
+  --chat-code-other-bg: #EFE8F7;
+  --chat-code-other-border: #D5C5E8;
+  --chat-code-other-ink: #302342;
+  --chat-code-mine-bg: #D1BBF0;
+  --chat-code-mine-border: #AA91D3;
+  --chat-code-mine-ink: #2C1947;
+  --chat-chip-mine-bg: #FAF6FF;
+  --chat-chip-mine-border: #805EA9;
+  --chat-chip-mine-ink: #50336D;
+}
+
+:root[data-theme="dark"][data-chat-skin="lilac"],
+:root[data-theme="dark"] .chat-skin-preview[data-preview-skin="lilac"],
+:root[data-theme="dark"] .chat-skin-card[data-skin-option="lilac"] {
+  --chat-canvas-bg: #161222;
+  --chat-canvas-ink: #F3EAFE;
+  --chat-canvas-muted: #BEAFD3;
+  --chat-canvas-line: #3A304B;
+  --chat-topbar-bg: #211A30;
+  --chat-topbar-line: #3A304B;
+  --chat-strip-bg: #2C223D;
+  --chat-strip-ink: #D4C5E6;
+  --chat-composer-bg: #211A30;
+  --chat-composer-input-bg: #191425;
+  --chat-composer-line: #8874A6;
+  --chat-bubble-other-bg: #2A2238;
+  --chat-bubble-other-border: #504268;
+  --chat-bubble-other-ink: #F4EDFF;
+  --chat-bubble-other-muted: #C8B8DB;
+  --chat-bubble-other-divider: #54456B;
+  --chat-bubble-mine-bg: #44305F;
+  --chat-bubble-mine-border: #9F85CE;
+  --chat-bubble-mine-ink: #FAF2FF;
+  --chat-bubble-mine-muted: #DBC8F7;
+  --chat-bubble-mine-divider: #756198;
+  --chat-code-other-bg: #21192F;
+  --chat-code-other-border: #5D4F72;
+  --chat-code-other-ink: #F4EDFF;
+  --chat-code-mine-bg: #342449;
+  --chat-code-mine-border: #7C659F;
+  --chat-code-mine-ink: #FAF2FF;
+  --chat-chip-mine-bg: #2B2140;
+  --chat-chip-mine-border: #B69ADA;
+  --chat-chip-mine-ink: #E3D0FA;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-chat-skin="lilac"],
+  :root:not([data-theme="light"]) .chat-skin-preview[data-preview-skin="lilac"],
+  :root:not([data-theme="light"]) .chat-skin-card[data-skin-option="lilac"] {
+    --chat-canvas-bg: #161222;
+    --chat-canvas-ink: #F3EAFE;
+    --chat-canvas-muted: #BEAFD3;
+    --chat-canvas-line: #3A304B;
+    --chat-topbar-bg: #211A30;
+    --chat-topbar-line: #3A304B;
+    --chat-strip-bg: #2C223D;
+    --chat-strip-ink: #D4C5E6;
+    --chat-composer-bg: #211A30;
+    --chat-composer-input-bg: #191425;
+    --chat-composer-line: #8874A6;
+    --chat-bubble-other-bg: #2A2238;
+    --chat-bubble-other-border: #504268;
+    --chat-bubble-other-ink: #F4EDFF;
+    --chat-bubble-other-muted: #C8B8DB;
+    --chat-bubble-other-divider: #54456B;
+    --chat-bubble-mine-bg: #44305F;
+    --chat-bubble-mine-border: #9F85CE;
+    --chat-bubble-mine-ink: #FAF2FF;
+    --chat-bubble-mine-muted: #DBC8F7;
+    --chat-bubble-mine-divider: #756198;
+    --chat-code-other-bg: #21192F;
+    --chat-code-other-border: #5D4F72;
+    --chat-code-other-ink: #F4EDFF;
+    --chat-code-mine-bg: #342449;
+    --chat-code-mine-border: #7C659F;
+    --chat-code-mine-ink: #FAF2FF;
+    --chat-chip-mine-bg: #2B2140;
+    --chat-chip-mine-border: #B69ADA;
+    --chat-chip-mine-ink: #E3D0FA;
+  }
+}
+
 /* =========================================================================
    4. 실제 대화창(.chat-pane / .guest-shell) 및 미리보기(.chat-skin-preview) 공통 적용
    ========================================================================= */
@@ -1195,7 +1318,7 @@
   gap: var(--sp-2);
 }
 
-/* 5종 스킨 선택 카드 그리드 */
+/* 스킨 선택 카드 그리드 */
 .chat-skin-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1264,7 +1387,7 @@
 /* 스킨별 카드 내 미니 스와치 색상 (인라인 style 없이 순수 CSS로 표현) */
 .chat-skin-card[data-skin-option="arsen"] .skin-swatch { background: #F3EFE6; }
 .chat-skin-card[data-skin-option="arsen"] .skin-swatch-other { background: #FBF9F4; border: 1px solid #CBC3B2; }
-.chat-skin-card[data-skin-option="arsen"] .skin-swatch-mine { background: #2F5D62; }
+.chat-skin-card[data-skin-option="arsen"] .skin-swatch-mine { background: var(--accent); }
 
 .chat-skin-card[data-skin-option="sunlit"] .skin-swatch { background: #F1E6D8; }
 .chat-skin-card[data-skin-option="sunlit"] .skin-swatch-other { background: #FFF9F1; }
@@ -1281,6 +1404,17 @@
 .chat-skin-card[data-skin-option="forest"] .skin-swatch { background: #E7F0EB; }
 .chat-skin-card[data-skin-option="forest"] .skin-swatch-other { background: #FAFDFB; border: 1px solid #B6CEC0; }
 .chat-skin-card[data-skin-option="forest"] .skin-swatch-mine { background: #2D6A4F; }
+
+
+.chat-skin-card[data-skin-option="lilac"] .skin-swatch { background: var(--chat-canvas-bg); }
+.chat-skin-card[data-skin-option="lilac"] .skin-swatch-other {
+  background: var(--chat-bubble-other-bg);
+  border: 1px solid var(--chat-bubble-other-border);
+}
+.chat-skin-card[data-skin-option="lilac"] .skin-swatch-mine {
+  background: var(--chat-bubble-mine-bg);
+  border: 1px solid var(--chat-bubble-mine-border);
+}
 
 :root[data-theme="dark"] .chat-skin-card[data-skin-option="arsen"] .skin-swatch { background: #15171A; }
 :root[data-theme="dark"] .chat-skin-card[data-skin-option="sunlit"] .skin-swatch { background: #282421; }

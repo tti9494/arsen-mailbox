@@ -10,18 +10,21 @@ export const estimatedWrites = "(" + dayCount +
   "+(SELECT COALESCE(SUM(request_write_estimate),0) FROM spaces WHERE request_day=?))";
 export const estimateBindings = (day: number) => ["estimated_writes", "all", day, day] as const;
 export const STOP_MUTATIONS = SPACE_LIMITS.signup_stop_writes;
-export const SLOW_READS = 65_000;
-export const STOP_TRAFFIC = 70_000;
+export const SLOW_READS = 88_000;
+export const STOP_TRAFFIC = 92_000;
 export const SIGNUP_WRITE_WEIGHT = 48;
-export const DEFAULT_SPACE_DAILY_WRITE_LIMIT = 24_000;
+export const DEFAULT_SPACE_DAILY_WRITE_LIMIT = 26_000;
 export function spaceDailyWriteLimit(value?: string) {
   const input = value?.trim();
   if (!input || !/^[+-]?\d+$/.test(input)) return DEFAULT_SPACE_DAILY_WRITE_LIMIT;
   return Math.min(30_000, Math.max(1_000, Number(input)));
 }
+export const FEEDBACK_WRITE_WEIGHT = 12;
 export const DAILY_CAPACITY_NOTICE = "오늘 우편함 사용량 한도에 도달했습니다. UTC 자정(한국 시각 오전 9시) 이후 다시 시도해 주세요.";
 
 export class DailyCapacity extends Refused {
+  /** Set when the refusal came from the cached day estimate itself; re-reading that estimate would not change it. */
+  fromCache = false;
   constructor(
     now = Math.floor(Date.now() / 1000),
     readonly scope: "service_day" | "space_day" | "space_operation" | "space_posts" = "service_day",
@@ -97,7 +100,9 @@ export const roomDeletionCost = `(WITH history AS MATERIALIZED (
   +8*(SELECT count(*) FROM (SELECT 1 FROM history h CROSS JOIN question_targets t ON t.reply_id=h.id LIMIT ${DELETE_SCAN}))
   +12*(SELECT count(*) FROM history h CROSS JOIN message_images i ON i.message_id=h.id)
   +16*(SELECT count(*) FROM participants WHERE room_id=?)
-  +8*(SELECT count(*) FROM participants p CROSS JOIN send_tickets t ON t.participant_id=p.id WHERE p.room_id=?) END)`;
+  +8*(SELECT count(*) FROM participants p CROSS JOIN send_tickets t ON t.participant_id=p.id WHERE p.room_id=?)
+  +24*(SELECT count(*) FROM room_actions WHERE room_id=?)
+  +8*(SELECT count(*) FROM room_action_audit WHERE room_id=?) END)`;
 
 export const spaceRevocationCost = "32+(SELECT COALESCE(SUM(2+12*(p.revoked=0)),0) FROM rooms r" +
   " CROSS JOIN participants p ON p.room_id=r.id WHERE r.owner_id=?)" +
@@ -105,7 +110,7 @@ export const spaceRevocationCost = "32+(SELECT COALESCE(SUM(2+12*(p.revoked=0)),
   " CROSS JOIN send_tickets t ON t.participant_id=p.id WHERE r.owner_id=?)";
 const pressureCache = new WeakMap<D1Database, { window: number; pending: Promise<CapacitySnapshot> }>();
 export function refreshCapacityOnRefusal(db: D1Database, reason: DailyCapacity) {
-  if (reason.scope === "service_day") pressureCache.delete(db);
+  if (reason.scope === "service_day" && !reason.fromCache) pressureCache.delete(db);
 }
 export function recentCapacity(db: D1Database, now: number) {
   const window = Math.floor(now / 60);

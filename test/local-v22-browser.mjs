@@ -114,6 +114,17 @@ console.log("PASS mobile owner and desktop guest: exact room, question/ordered r
 
 if (typeof settingsChecks !== "undefined" && settingsChecks) {
   const openSettings = (page) => page.click(btn("채팅 설정"));
+  const checkSkinCount = async (page) => {
+    const { title, count } = await page.evaluate(() => {
+      const grid = document.querySelector(".chat-skin-grid");
+      return {
+        title: grid.closest("section").querySelector("h3").textContent,
+        count: grid.querySelectorAll("[data-skin-option]").length,
+      };
+    });
+    assert.ok(count > 0);
+    assert.equal(title, `대화창 스킨 (${count}종)`);
+  };
   const draft = "클로드1: 저장된 초안입니다.";
   await owner.fill("#composer-textarea",draft);
   await owner.evaluate(() => {
@@ -131,8 +142,9 @@ if (typeof settingsChecks !== "undefined" && settingsChecks) {
   });
   await openSettings(owner);
   await wait(owner,"[data-skin-option]");
+  await checkSkinCount(owner);
   assert.equal(await owner.evaluate(()=>window.__notify.permissions),0);
-  for (const skin of ["arsen","sunlit","sky","workspace","forest"]) {
+  for (const skin of ["arsen","sunlit","sky","workspace","forest","lilac"]) {
     for (const brightness of ["system","light","dark"]) {
       await owner.evaluate(({skin,brightness})=>{
         document.querySelector(`[data-skin-option="${skin}"]`).click();
@@ -150,10 +162,11 @@ if (typeof settingsChecks !== "undefined" && settingsChecks) {
     document.querySelector('[data-sendkey-option="ctrl_enter"]').click();
   });
   await owner.click("#chat-pref-browser-notify");
-  await owner.waitForFunction(()=>window.__notify.permissions===1 && !document.querySelector("#chat-pref-browser-notify").checked,undefined,{timeout:10000});
+  await owner.waitForFunction(()=>window.__notify.permissions===1 && document.querySelector("#chat-pref-browser-notify").hidden,undefined,{timeout:10000});
   await owner.evaluate(()=>{window.__notify.disposition="granted"; Notification.permission="default";});
+  await close(owner); await openSettings(owner);
   await owner.click("#chat-pref-browser-notify");
-  await owner.waitForFunction(()=>window.__notify.permissions===2 && document.querySelector("#chat-pref-browser-notify").checked,undefined,{timeout:10000});
+  await owner.waitForFunction(()=>window.__notify.permissions===2 && document.querySelector('[aria-label="이 방의 PC 알림"]').value==="all",undefined,{timeout:10000});
   await owner.fill("#chat-owner-name-input","바뀐 방장");
   await owner.evaluate(()=>document.querySelector("#chat-owner-name-input").form.requestSubmit());
   await waitText(guest,"바뀐 방장");
@@ -170,13 +183,14 @@ if (typeof settingsChecks !== "undefined" && settingsChecks) {
   const newQuestion=(await owned(path+"/messages?since=0")).messages.at(-1);
   await api(path+"/messages","POST",llm.key,{text:"알림에서 본 새 답입니다.",reply_to:newQuestion.id});
   await waitText(owner,"알림에서 본 새 답");
-  await owner.waitForFunction(()=>window.__notify.delivered===1,undefined,{timeout:12000});
+  assert.equal(await owner.evaluate(()=>window.__notify.delivered),0, "foreground conversation stays quiet");
   await api(path+"/messages","POST",llm.key,{text:"같은 질문에 한 번 더 보낸 답",reply_to:newQuestion.id});
   await waitText(owner,"같은 질문에 한 번 더 보낸 답");
-  assert.equal(await owner.evaluate(()=>window.__notify.delivered),1);
+  assert.equal(await owner.evaluate(()=>window.__notify.delivered),0);
 
   await openSettings(guest);
   await wait(guest,"[data-export-format]");
+  await checkSkinCount(guest);
   assert.equal(await guest.evaluate(()=>Boolean(document.querySelector("#chat-owner-name-input"))),false);
   for (const format of ["md","csv","txt","json"]) {
     const pending = guest.waitForEvent("download",{timeout:12000});
@@ -193,7 +207,7 @@ if (typeof settingsChecks !== "undefined" && settingsChecks) {
   await owner.fill("#app-unlock-input",signup.key);
   await owner.click(btn("내 공간 열기"));
   await waitText(owner,"알림에서 본 새 답");
-  assert.ok(await owner.evaluate(()=>document.documentElement.dataset.chatSkin==="forest" &&
+  assert.ok(await owner.evaluate(()=>document.documentElement.dataset.chatSkin==="lilac" &&
     document.documentElement.dataset.theme==="dark"));
-  console.log("PASS 5×3 skins/brightness, owner display name, draft/focus, IME, real send, gated/deduplicated alerts, guest download in four formats and saved settings");
+  console.log("PASS 6×3 skins/brightness, owner display name, draft/focus, IME, real send, gated/deduplicated alerts, guest download in four formats and saved settings");
 }

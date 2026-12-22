@@ -1,6 +1,9 @@
+import { LIVE_REPLY_SQL } from "./message-deletion";
+import { openBody, type BodyKeys, type StoredBody } from "./body-crypto";
 import { Refused, SENSITIVE } from "./policy";
 import { historyScan, historyWindow } from "./retention";
 import { attachImageSummary, IMAGE_SUMMARY_SQL } from "./images";
+import { actionAudit, AUDIT_EXPORT_PAGE } from "./room-actions";
 
 type ExportRow = {
   id: number;
@@ -17,7 +20,7 @@ export const EXPORT_READ_COST = 18;
 const timestamp = (seconds: number) => new Date(seconds * 1000).toISOString();
 const redact = (value: string) => SENSITIVE.test(value) ? "[민감 의심 내용 제외]" : value;
 
-function csvCell(value: string | number | null) {
+export function csvCell(value: string | number | null) {
   let text = typeof value === "string" ? redact(value) : value === null ? "" : String(value);
   // CSV quotes do not stop spreadsheets from evaluating a formula.
   if (/^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/u.test(text)) text = "'" + text;
@@ -66,9 +69,24 @@ function imageDescription(image: NonNullable<ExportRow["image"]>) {
   return `이미지 ${image.mime} · ${image.bytes}바이트 · ${image.width}×${image.height} · SHA-256 ${image.sha256}`;
 }
 
+type AuditRow = { id: number; action_id: number; revision: number; event: string; state: string; target_hash: string; created_at: number };
+
+function formatAudit(rows: AuditRow[], format: "md" | "csv" | "txt" | "json", afterRows: boolean, heading = true) {
+  if (!rows.length) return "";
+  const line = (r: AuditRow) => `승인 기록 #${r.action_id} r${r.revision} ${r.event} → ${r.state} · ${r.target_hash}`;
+  if (format === "json") return (afterRows ? ",\n" : "") + rows.map((r) => JSON.stringify({ approval_audit: {
+    action_id: r.action_id, revision: r.revision, event: r.event, state: r.state, target_hash: r.target_hash,
+    at_utc: timestamp(r.created_at) } })).join(",\n");
+  if (format === "csv") return rows.map((r) => ["", timestamp(r.created_at), "[승인 기록]", "no", null, null, line(r), null, null, null, null, null]
+    .map(csvCell).join(",") + "\r\n").join("");
+  if (format === "txt") return (heading ? "\n[승인 기록 · 해시와 상태만]\n" : "") + rows.map((r) => `[${timestamp(r.created_at)}] ${line(r)}`).join("\n") + "\n";
+  return (heading ? "\n## 승인 기록 (해시와 상태만)\n\n" : "") + rows.map((r) => `- ${timestamp(r.created_at)} ${line(r)}`).join("\n") + "\n";
+}
+
 export async function exportPage(
-  db: D1Database, guards: D1PreparedStatement[], room: string, url: URL, cutoff: number, since: number, policy: string, now: number,
+  env: BodyKeys & { DB: D1Database }, guards: D1PreparedStatement[], room: string, url: URL, cutoff: number, since: number, policy: string, now: number,
 ) {
+  const db = env.DB;
   const format = url.searchParams.get("format");
   if (format !== "md" && format !== "csv" && format !== "txt" && format !== "json") throw new Refused("invalid");
   const rawUntil = url.searchParams.get("until");
@@ -80,7 +98,7 @@ export async function exportPage(
     db.prepare(
       "WITH boundary AS MATERIALIZED (SELECT COALESCE(?3,(SELECT MAX(id) FROM messages WHERE room_id=?1),0) AS last_id)," +
         historyScan("?1", "?4", "?2", "?5", "(SELECT last_id FROM boundary)") +
-        " SELECT last_id,scanned_count,scan_end,m.id,m.created_at,COALESCE(a.name,p.name) AS sender,m.body,m.relayed_for,m.reply_to,i.sha256 AS image_sha256," + IMAGE_SUMMARY_SQL + "," +
+        " SELECT last_id,scanned_count,scan_end,m.id,m.created_at,COALESCE(a.name,p.name) AS sender,m.body,m.body_seal,m.body_hash,m.relayed_for," + LIVE_REPLY_SQL + ",i.sha256 AS image_sha256," + IMAGE_SUMMARY_SQL + "," +
         " CASE WHEN q.id IS NOT NULL THEN m.created_at-q.created_at END AS response_seconds" +
         " FROM boundary,scanned_range LEFT JOIN retained h ON 1 LEFT JOIN messages m ON m.id=h.id" +
         " LEFT JOIN message_images i ON i.message_id=m.id" +
@@ -90,15 +108,24 @@ export async function exportPage(
         " ORDER BY m.id",
     ).bind(room, cutoff, until, since, now),
   ]);
-  const rows = results.at(-1)!.results as (ExportRow & Parameters<typeof attachImageSummary>[0] & { image_sha256: string | null; last_id: number; scanned_count: number; scan_end: number })[];
+  const rows = results.at(-1)!.results as (ExportRow & StoredBody & Parameters<typeof attachImageSummary>[0] & { image_sha256: string | null; last_id: number; scanned_count: number; scan_end: number })[];
   const { last_id, scanned_count, scan_end } = rows[0];
   const { page: selected, more, next } = historyWindow(rows.filter(({ id }) => id !== null), scanned_count, scan_end, since);
-  const page = selected.map(({ image_sha256, last_id: _last, scanned_count: _count, scan_end: _end, ...raw }) => {
+  const page = await Promise.all(selected.map(async ({ body_seal, body_hash, image_sha256, last_id: _last, scanned_count: _count, scan_end: _end, ...raw }) => {
     const { image, ...row } = attachImageSummary(raw);
-    return { ...row, ...(image ? { image: { ...image, sha256: image_sha256! } } : {}) };
-  });
+    return { ...row, body: await openBody(env, room, body_hash, body_seal, row.body), ...(image ? { image: { ...image, sha256: image_sha256! } } : {}) };
+  }));
+  // 539: the approval trail goes after the last page, as hashes and states only (never an action's summary).
+  if (more) return { chunk: formatRows(page, format, since === 0), next, until: last_id, more, policy };
+  // 539: after the last message page, the approval trail follows in pages. The cursor continues past the last message
+  // id (since = last_id + audit row id), so the existing client loop needs no change and always advances.
+  const auditAfter = until !== null && since > last_id ? since - last_id : 0;
+  const trail = (await actionAudit(db, room, auditAfter).all<AuditRow>()).results;
+  const auditMore = trail.length > AUDIT_EXPORT_PAGE;
+  const shown = trail.slice(0, AUDIT_EXPORT_PAGE);
   return {
-    chunk: formatRows(page, format, since === 0),
-    next, until: more || until !== null ? last_id : (page.at(-1)?.id ?? 0), more, policy,
+    chunk: formatRows(page, format, since === 0) + formatAudit(shown, format, page.length > 0, auditAfter === 0),
+    next: auditMore ? last_id + shown.at(-1)!.id : next,
+    until: auditMore || until !== null ? last_id : (page.at(-1)?.id ?? 0), more: auditMore, policy,
   };
 }

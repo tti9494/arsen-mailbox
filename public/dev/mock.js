@@ -145,11 +145,42 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
   const rooms = new Map();
   const participants = new Map();
   const messagesByRoom = new Map();
+  const roomGifts = new Map();
+  const roomInvites = new Map(); // roomId -> 공유 초대 링크 현황 (가짜 서버 전용)
+  const inviteJoins = new Map(); // roomId -> [{name, created_at, revoked}]
+  const reactionsByRoom = new Map(); // roomId -> Map(messageId -> Map(reactionKey -> Set(participantId)))
+  const REACTION_KEYS = new Set(["useful", "read", "appreciate", "love", "laugh", "celebrate", "look", "idea", "question"]);
+  function reactionItems(roomId, messageId, actorId) {
+    const byKey = reactionsByRoom.get(roomId)?.get(messageId);
+    if (!byKey) return [];
+    return [...byKey.entries()]
+      .filter(([, who]) => who.size > 0)
+      .map(([key, who]) => ({ key, count: who.size, mine: who.has(actorId) }));
+  }
+  function pinView(room) {
+    if (!room.pin_message_id) return null;
+    const msg = (messagesByRoom.get(room.id) || []).find((m) => m.id === room.pin_message_id);
+    if (!msg) return null;
+    return { id: msg.id, sender: msg.sender, created_at: msg.created_at, text: msg.text };
+  }
+  // 방 단위 사람 인증: 공간 열쇠(방 주인) 또는 사람 참가자 열쇠. 비서는 null.
+  function humanActor(room, authHeader, memberHeader) {
+    if (authHeader) {
+      const space = findSpaceByAuth(authHeader);
+      if (!space || room.owner_id !== space.id) return null;
+      return [...participants.values()].find((x) => x.room_id === room.id && x.is_owner && !x.revoked) || null;
+    }
+    if (memberHeader) {
+      const actor = findParticipantByKey(room.id, memberHeader);
+      return actor && actor.kind === "human" ? actor : null;
+    }
+    return null;
+  }
   let msgSeq = 200;
 
   // 검수·시연용 기본 샘플 공간 및 방 시드 (실제 비밀값 아님)
   const demoSpaceId = "spc_demo01";
-  const demoSpaceKey = newKey("ams_");
+  const demoSpaceKey = "ams_demo_local_space_key_for_v2_preview_01";
   const demoRecovery = Array.from({ length: 10 }, (_, i) => `amr_demo_recovery_code_${String(i + 1).padStart(2, "0")}_local`);
   spaces.set(demoSpaceId, {
     id: demoSpaceId,
@@ -175,7 +206,7 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
   const harkP = "pt_hark_1";
   const geminiP = "pt_gemini_1";
   const guestHumanP = "pt_guest_1";
-  const demoGuestKey = newKey("amk_");
+  const demoGuestKey = "amk_demo_local_guest_key_for_v2_preview_01";
 
   const t0 = nowSec();
 
@@ -186,27 +217,27 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
   });
   participants.set(claudeP, {
     id: claudeP, room_id: room1, name: "클로드", kind: "assistant", ai_type: "claude",
-    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: newKey("amk_"),
+    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: "amk_demo_claude_local_key_0001",
     created_at: t0 - 6800, first_read_at: t0 - 6500, last_read_at: t0 - 120,
   });
   participants.set(pickleP, {
     id: pickleP, room_id: room1, name: "피클", kind: "assistant", ai_type: "pickle",
-    delivery: "header", interval_minutes: 15, is_owner: false, revoked: false, key: newKey("amk_"),
+    delivery: "header", interval_minutes: 15, is_owner: false, revoked: false, key: "amk_demo_pickle_local_key_0001",
     created_at: t0 - 6500, first_read_at: t0 - 6000, last_read_at: t0 - 420,
   });
   participants.set(vooyP, {
     id: vooyP, room_id: room1, name: "부이", kind: "assistant", ai_type: "vooy",
-    delivery: "get", interval_minutes: 30, is_owner: false, revoked: false, key: newKey("amk_"),
+    delivery: "get", interval_minutes: 30, is_owner: false, revoked: false, key: "amk_demo_vooy_local_key_0001",
     created_at: t0 - 5400, first_read_at: t0 - 5000, last_read_at: t0 - 1380,
   });
   participants.set(harkP, {
     id: harkP, room_id: room1, name: "하크", kind: "assistant", ai_type: "hark",
-    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: newKey("amk_"),
+    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: "amk_demo_hark_local_key_0001",
     created_at: t0 - 4200, first_read_at: null, last_read_at: null,
   });
   participants.set(geminiP, {
     id: geminiP, room_id: room1, name: "제미나이", kind: "assistant", ai_type: "gemini",
-    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: newKey("amk_"),
+    delivery: "header", interval_minutes: 10, is_owner: false, revoked: false, key: "amk_demo_gemini_local_key_0001",
     created_at: t0 - 3600, first_read_at: null, last_read_at: null,
   });
   participants.set(guestHumanP, {
@@ -244,7 +275,7 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
       sender_kind: "assistant",
       ai_type: "claude",
       relayed_for: null,
-      text: "오늘 우편함 v2.1 동화풍 캐릭터와 확인 주기(5·10·15·30·60분 및 직접 입력) 안내를 정리했습니다.\n참고 주소: /help.html",
+      text: "오늘 우편함 v2.1 동화풍 캐릭터와 확인 주기(5·10·15·30·60분 및 직접 입력) 안내를 정리했습니다.\n참고 주소: https://mailbox.arsen-ai.com/help.html",
       created_at: t0 - 3900,
       reply_to: null,
     },
@@ -389,6 +420,52 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
       return errRes(403, "forbidden");
     }
 
+
+    // 공유 초대 링크로 참여: 공간 키 없이 토큰+사람 확인으로 입장 링크를 받는다.
+    // 응답 모양은 화면 코드(js/room-invites.js)가 읽는 값 기준. 운영 서버와 대조 필요.
+    if (action === "invites/join" && method === "POST") {
+      if (authHeader || memberHeader) return errRes(400, "invalid");
+      const roomId = String(body?.room_id || "");
+      const token = String(body?.invite || "");
+      const name = checkName(body?.name);
+      const turnstile = String(body?.turnstile || "").trim();
+      if (!name || !turnstile) return errRes(400, "invalid");
+      const room = rooms.get(roomId);
+      const invite = roomInvites.get(roomId);
+      if (!room || !invite || invite.token !== token || invite.status !== "open" ||
+          invite.expires_at <= nowSec() || invite.used_count >= invite.max_uses) {
+        return errRes(403, "invite_unavailable");
+      }
+      const taken = [...participants.values()].some(
+        (p) => p.room_id === roomId && !p.revoked && p.name === name);
+      if (taken) return errRes(409, "name_taken");
+      const activeCount = [...participants.values()]
+        .filter((p) => p.room_id === roomId && !p.revoked).length;
+      // 계약: 자리 검사는 그 공간의 participant_limit 기준, 다 차면 quota(429).
+      const ownerSpace = spaces.get(room.owner_id);
+      const participantLimit = ownerSpace?.participant_limit ?? SPACE_LIMITS.participants;
+      if (activeCount >= participantLimit) return errRes(429, "quota");
+      const pid = `pt_${newId()}`;
+      const key = newKey("amk_");
+      const t = nowSec();
+      participants.set(pid, {
+        id: pid, room_id: roomId, name, kind: "human", ai_type: "human",
+        delivery: "header", interval_minutes: DEFAULT_INTERVAL_MINUTES,
+        is_owner: false, revoked: false, key,
+        created_at: t, first_read_at: null, last_read_at: null,
+      });
+      invite.used_count += 1;
+      if (invite.used_count >= invite.max_uses) invite.status = "full";
+      const joins = inviteJoins.get(roomId) || [];
+      joins.push({ name, created_at: t, revoked: false, participant_id: pid });
+      inviteJoins.set(roomId, joins);
+      return okRes({
+        participant_id: pid,
+        name,
+        link: `${origin.replace(/\/+$/, "")}/r/${encodeURIComponent(roomId)}/#k=${encodeURIComponent(key)}`,
+      });
+    }
+
     const parts = action.split("/");
 
     // 3. GET / POST /api/rooms/{room}/messages
@@ -441,8 +518,19 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
             created_at: m.created_at,
             reply_to: m.reply_to,
           }));
+        const reactionsForRaw = searchParams.get("reactions_for");
+        const checkedIds = reactionsForRaw
+          ? reactionsForRaw.split(",").map((v) => Number(v)).filter((v) => Number.isSafeInteger(v))
+          : list.map((m) => m.id);
         return okRes({
-          room: { id: room.id, name: room.name },
+          room: { id: room.id, name: room.name, approver_participant_id: room.approver_participant_id ?? null },
+          chat_actions: {
+            checked_ids: checkedIds,
+            reactions: checkedIds
+              .map((id) => ({ id, items: reactionItems(roomId, id, actor.id) }))
+              .filter((row) => row.items.length > 0),
+            pin: pinView(room),
+          },
           me: { id: actor.id, name: actor.name, kind: actor.kind },
           notice: TRUST_NOTICE_SHORT,
           more: !backward && eligible.length > 50,
@@ -496,10 +584,211 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
       return errRes(405, "invalid");
     }
 
+
+    // 글 한 건 삭제: 화면이 DELETE /api/rooms/{room}/messages/{id} {confirm:"글 삭제"}로 부른다.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "messages" && parts.length === 4 && method === "DELETE") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      let actor = null;
+      if (authHeader) {
+        const space = findSpaceByAuth(authHeader);
+        if (!space) return errRes(403, "forbidden");
+        if (room.owner_id !== space.id) return errRes(404, "not_found");
+        actor = [...participants.values()].find((p) => p.room_id === roomId && p.is_owner && !p.revoked);
+      } else if (memberHeader) {
+        actor = findParticipantByKey(roomId, memberHeader);
+        if (!actor || actor.kind !== "human") return errRes(403, "forbidden");
+      } else {
+        return errRes(401, "unauthorized");
+      }
+      if (body?.confirm !== "글 삭제") return errRes(400, "invalid");
+      const list = messagesByRoom.get(roomId) || [];
+      const idx = list.findIndex((m) => String(m.id) === decodeURIComponent(parts[3]));
+      if (idx < 0) return errRes(404, "not_found");
+      if (!actor?.is_owner && list[idx].participant_id !== actor?.id) return errRes(403, "forbidden");
+      const [deletedMsg] = list.splice(idx, 1);
+      for (const m of list) if (m.reply_to === deletedMsg.id) m.reply_to = null;
+      if (room.pin_message_id === deletedMsg.id) room.pin_message_id = null;
+      const byMsg = reactionsByRoom.get(roomId);
+      if (byMsg) byMsg.delete(deletedMsg.id);
+      return okRes({ deleted: true, more: false, charged: false });
+    }
+
+    // 반응: POST /api/rooms/{room}/messages/{id}/reactions {reaction, enabled} -> {id, items}
+    // 응답 모양은 design/SERVER_CONTRACTS.md(운영 서버 코드 대조) 기준.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "messages" && parts.length === 5 &&
+        parts[4] === "reactions" && method === "POST") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const actor = humanActor(room, authHeader, memberHeader);
+      if (!actor) return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      const messageId = Number(decodeURIComponent(parts[3]));
+      const msg = (messagesByRoom.get(roomId) || []).find((m) => m.id === messageId);
+      if (!msg) return errRes(404, "not_found");
+      const reaction = body?.reaction;
+      const enabled = body?.enabled;
+      if (!REACTION_KEYS.has(reaction) || typeof enabled !== "boolean" ||
+          Object.keys(body || {}).some((k) => !["reaction", "enabled"].includes(k))) {
+        return errRes(400, "invalid");
+      }
+      let byMsg = reactionsByRoom.get(roomId);
+      if (!byMsg) { byMsg = new Map(); reactionsByRoom.set(roomId, byMsg); }
+      let byKey = byMsg.get(messageId);
+      if (!byKey) { byKey = new Map(); byMsg.set(messageId, byKey); }
+      let who = byKey.get(reaction);
+      if (!who) { who = new Set(); byKey.set(reaction, who); }
+      if (enabled) who.add(actor.id); else who.delete(actor.id);
+      return okRes({ id: messageId, items: reactionItems(roomId, messageId, actor.id) });
+    }
+
+    // 공지(고정): PATCH /api/rooms/{room}/pin {message_id: 숫자 또는 null}, 방 주인만 -> {message_id}
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "pin" && parts.length === 3 && method === "PATCH") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const space = authHeader ? findSpaceByAuth(authHeader) : null;
+      if (!space || room.owner_id !== space.id) {
+        return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      }
+      const messageId = body?.message_id;
+      if (messageId !== null && !Number.isSafeInteger(messageId)) return errRes(400, "invalid");
+      if (messageId !== null && !(messagesByRoom.get(roomId) || []).some((m) => m.id === messageId)) {
+        return errRes(404, "not_found");
+      }
+      room.pin_message_id = messageId;
+      return okRes({ message_id: messageId });
+    }
+
+    // 알림: GET /api/rooms/{room}/notifications[?since=] 사람만 -> {room, next, unread, events}
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "notifications" && parts.length === 3 && method === "GET") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const actor = humanActor(room, authHeader, memberHeader);
+      if (!actor) return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      const history = messagesByRoom.get(roomId) || [];
+      const next = history.at(-1)?.id ?? 0;
+      if (!searchParams.has("since")) {
+        return okRes({ room: room.name, next, unread: 0, events: [] });
+      }
+      const since = Number(searchParams.get("since"));
+      if (!Number.isSafeInteger(since) || since < 0) return errRes(400, "invalid");
+      const fresh = history.filter((m) => m.id > since && m.participant_id !== actor.id);
+      const events = fresh.slice(-100).map((m) => ({
+        id: m.id,
+        sender: m.sender,
+        mentioned: Boolean(actor.name) && m.text.includes("@" + actor.name),
+      }));
+      return okRes({ room: room.name, next, unread: Math.min(100, fresh.length), events });
+    }
+
+    // 방 참가자 입장 확인: GET /api/rooms/{room}/entry -> {name, room_name}
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "entry" && parts.length === 3 && method === "GET") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const actor = memberHeader ? findParticipantByKey(roomId, memberHeader) : null;
+      if (!actor) return errRes(memberHeader ? 403 : 401, memberHeader ? "forbidden" : "unauthorized");
+      return okRes({ name: actor.name, room_name: room.name });
+    }
+
+    // 참가자 목록: 공간 주인뿐 아니라 방 참가자 열쇠로도 읽을 수 있다(손님 화면 폴링).
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "participants" && parts.length === 3 && method === "GET" && memberHeader) {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const actor = findParticipantByKey(roomId, memberHeader);
+      if (!actor) return errRes(403, "forbidden");
+      const list = [...participants.values()]
+        .filter((x) => x.room_id === roomId)
+        .sort((a, b) => Number(b.is_owner) - Number(a.is_owner) || a.created_at - b.created_at)
+        .map((x) => ({
+          participant_id: x.id,
+          name: x.name,
+          kind: x.kind,
+          ai_type: x.ai_type,
+          delivery: x.delivery,
+          interval_minutes: x.interval_minutes ?? DEFAULT_INTERVAL_MINUTES,
+          is_owner: Boolean(x.is_owner),
+          revoked: Boolean(x.revoked),
+          first_read_at: x.first_read_at ?? null,
+          last_read_at: x.last_read_at ?? null,
+          last_seen_at: x.last_read_at ?? null,
+          created_at: x.created_at,
+          status: computeStatus(x),
+        }));
+      return okRes({ participants: list });
+    }
+
+    // 계정 로그인 여부: 가짜 서버에는 계정 세션이 없어 항상 로그아웃 상태로 답한다.
+    if (action === "service/me" && method === "GET") {
+      return okRes({ signed_in: false });
+    }
+
+    // 방 꾸밈 정보: 공간 주인·참가자 모두 읽을 수 있고, 가짜 서버에서는 기본 꾸밈으로 답한다.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "presentation" && parts.length === 3 && method === "GET") {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const space = authHeader ? findSpaceByAuth(authHeader) : null;
+      const actor = memberHeader ? findParticipantByKey(roomId, memberHeader) : null;
+      if (!actor && !(space && room.owner_id === space.id)) {
+        return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      }
+      return okRes({ skin: null, tools: null });
+    }
+
+    // 방 공간 테마: 기본 테마로 답하고, 적용하면 그 방에 기억한다.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "room_scene" && parts.length === 3 && (method === "GET" || method === "PATCH")) {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const space = authHeader ? findSpaceByAuth(authHeader) : null;
+      const actor = memberHeader ? findParticipantByKey(roomId, memberHeader) : null;
+      if (!actor && !(space && room.owner_id === space.id)) {
+        return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      }
+      if (method === "PATCH") {
+        const productId = typeof body?.product_id === "string" ? body.product_id : "";
+        if (!productId) return errRes(400, "invalid");
+        if (body?.expected_scene !== undefined && body.expected_scene !== (room.room_scene ?? "gureumsongi-study")) {
+          return errRes(409, "conflict");
+        }
+        room.room_scene = productId;
+      }
+      return okRes({ room_scene: room.room_scene ?? "gureumsongi-study" });
+    }
+
+    // 방 푸시 설정: 가짜 서버에는 웹 푸시가 없어 꺼진 상태로 답한다.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "push" && (parts.length === 3 || (parts.length === 4 && parts[3] === "test"))) {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room) return errRes(404, "not_found");
+      const space = authHeader ? findSpaceByAuth(authHeader) : null;
+      const actor = memberHeader ? findParticipantByKey(roomId, memberHeader) : null;
+      if (!actor && !(space && room.owner_id === space.id)) {
+        return errRes(authHeader || memberHeader ? 403 : 401, authHeader || memberHeader ? "forbidden" : "unauthorized");
+      }
+      if (method === "GET") return okRes({ available: false });
+      if (method === "POST" || method === "DELETE") return okRes({ ok: true });
+      return errRes(405, "invalid");
+    }
+
     // 이후 모든 엔드포인트는 공간 키 필수
     if (!authHeader) return errRes(memberHeader ? 403 : 401, memberHeader ? "forbidden" : "unauthorized");
     const space = findSpaceByAuth(authHeader);
     if (!space) return errRes(403, "forbidden");
+
+    // 공간 입장 확인: GET /api/me/entry, GET /api/me/entry/{room}
+    if (parts[0] === "me" && parts[1] === "entry" && (parts.length === 2 || parts.length === 3) && method === "GET") {
+      const name = space.nickname || "공간 주인";
+      if (parts.length === 2) return okRes({ name });
+      const room = rooms.get(decodeURIComponent(parts[2]));
+      if (!room || room.owner_id !== space.id) return errRes(404, "not_found");
+      return okRes({ name, room_name: room.name });
+    }
 
     // 4. /api/me, /api/me/rotate, /api/me/recovery-codes
     if (action === "me" && method === "GET") {
@@ -511,9 +800,92 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
         created_at: space.created_at,
         last_seen_at: space.last_seen_at,
         assistant_defaults: space.assistant_defaults ?? {},
-        limits: SPACE_LIMITS,
+        nickname: space.nickname ?? "",
+        room_limit: space.room_limit ?? SPACE_LIMITS.rooms,
+        participant_limit: space.participant_limit ?? SPACE_LIMITS.participants,
+        retention_days: space.retention_days === undefined ? SPACE_LIMITS.retention_days : space.retention_days,
+        daily_post_limit: space.daily_post_limit ?? SPACE_LIMITS.messages_per_day,
+        limits: { ...SPACE_LIMITS, max_messages_per_day: SPACE_LIMITS.messages_per_day },
         usage: { rooms: roomCount, messages_today: space.messages_today },
       });
+    }
+
+    if (action === "me" && method === "PATCH") {
+      const roomLimit = Number(body?.room_limit);
+      const participantLimit = Number(body?.participant_limit);
+      const retention = body?.retention_days === null ? null : Number(body?.retention_days);
+      if (!Number.isInteger(roomLimit) || roomLimit < 1 || roomLimit > 30 ||
+          !Number.isInteger(participantLimit) || participantLimit < 1 || participantLimit > 50 ||
+          !(retention === null || [7, 30, 90].includes(retention))) return errRes(400, "invalid");
+      space.room_limit = roomLimit;
+      space.participant_limit = participantLimit;
+      space.retention_days = retention;
+      if (body?.daily_post_limit !== undefined) {
+        const daily = Number(body.daily_post_limit);
+        if (!Number.isInteger(daily) || daily < 1 || daily > SPACE_LIMITS.messages_per_day) return errRes(400, "invalid");
+        space.daily_post_limit = daily;
+      }
+      return okRes({
+        room_limit: space.room_limit, participant_limit: space.participant_limit,
+        retention_days: space.retention_days, daily_post_limit: space.daily_post_limit ?? SPACE_LIMITS.messages_per_day,
+        retention_revision: nowSec(),
+      });
+    }
+
+    if (action === "me/nickname" && method === "PATCH") {
+      space.nickname = String(body?.nickname || "").trim().slice(0, 64);
+      return okRes({ nickname: space.nickname });
+    }
+
+    // 방 목적 템플릿·방 선물·AI 연결: 가짜 서버 응답(운영 계약 아님, 시험에서 콘솔을 깨끗하게 유지)
+    if (action === "me/room-templates" && method === "GET") {
+      return okRes({
+        templates: [
+          { id: "meeting", label: "회의 방", memo: "결정과 할 일을 모읍니다", roles: ["진행", "기록"] },
+          { id: "review", label: "검토 방", memo: "자료를 읽고 의견을 모읍니다", roles: ["검토", "요약"] },
+        ],
+        candidates: [],
+        max_clones: 3,
+      });
+    }
+
+    if (action === "me/room-gifts" && method === "GET") {
+      return okRes({ gifts: [...roomGifts.values()].filter((g) => g.owner_id === space.id)
+        .map(({ id, room_name, expires_at }) => ({ id, room_name, expires_at })) });
+    }
+
+    if (action === "me/room-gifts" && method === "POST") {
+      const name = checkName(body?.name);
+      if (!name) return errRes(400, "invalid");
+      const mine = [...roomGifts.values()].filter((g) => g.owner_id === space.id);
+      if (mine.length >= 3) return errRes(429, "quota");
+      const id = `gift_${newId()}`;
+      const token = `amg_${newId()}${newId()}`.slice(0, 36);
+      const gift = { id, owner_id: space.id, room_name: name, expires_at: nowSec() + 7 * 86400 };
+      roomGifts.set(id, gift);
+      return okRes({ id, gift_link: `${origin}/app#gift=${token}`, expires_at: gift.expires_at });
+    }
+
+    if (parts[0] === "me" && parts[1] === "room-gifts" && parts[2] && parts.length === 3 && method === "DELETE") {
+      const gift = roomGifts.get(decodeURIComponent(parts[2]));
+      if (!gift || gift.owner_id !== space.id) return errRes(404, "not_found");
+      roomGifts.delete(gift.id);
+      return okRes({ ok: true });
+    }
+
+    if (action === "me/assistant-connections" && method === "GET") {
+      return okRes({ byok_available: false });
+    }
+
+    if (action === "me/ai" && method === "GET") {
+      return okRes({ enabled: false, providers: [], connections: [],
+        limits: { token_cap_min: 1000, token_cap_max: 1000000, token_cap_free: 10000, alert_percent: 80 } });
+    }
+
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "ai" && parts.length === 3 && method === "GET") {
+      const room = rooms.get(decodeURIComponent(parts[1]));
+      if (!room || room.owner_id !== space.id) return errRes(404, "not_found");
+      return okRes({ enabled: false, assistants: [], keys: [] });
     }
 
     if (action === "me/assistant-defaults" && method === "PATCH") {
@@ -567,6 +939,7 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
               last_message: last ? last.text : null,
               last_message_at: last ? last.created_at : null,
               unread_count: 0,
+              assistant_auto_reply: r.assistant_auto_reply !== false,
             };
           })
           .sort((a, b) => (b.last_message_at || b.created_at) - (a.last_message_at || a.created_at));
@@ -602,14 +975,101 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
       }
     }
 
+
+    // 공유 초대 링크 현황·발급·취소: 화면(js/room-invites.js)이 읽는 값 기준.
+    // GET {invite, participants, seats} / POST {status, used_count, max_uses, expires_at, link}
+    // 남은 자리(seats) 계산과 링크 모양은 운영 서버와 대조 필요.
+    if (parts[0] === "rooms" && parts[1] && parts[2] === "invites" && parts.length === 3) {
+      const roomId = decodeURIComponent(parts[1]);
+      const room = rooms.get(roomId);
+      if (!room || room.owner_id !== space.id) return errRes(404, "not_found");
+      const limit = space.participant_limit ?? SPACE_LIMITS.participants;
+      const activeCount = [...participants.values()]
+        .filter((p) => p.room_id === roomId && !p.revoked).length;
+      const seats = Math.max(0, limit - activeCount);
+      const current = roomInvites.get(roomId) || null;
+      if (current && current.status === "open" && current.expires_at <= nowSec()) {
+        current.status = "expired";
+      }
+      const publicInvite = current ? {
+        max_uses: current.max_uses,
+        used_count: current.used_count,
+        expires_at: current.expires_at,
+        created_at: current.created_at,
+        status: current.status,
+      } : null;
+      if (method === "GET") {
+        return okRes({
+          invite: publicInvite,
+          // 계약: 초대 링크로 들어온 사람만, 나중에 해지되면 revoked가 1로 바뀐다.
+          participants: (inviteJoins.get(roomId) || []).map((j) => ({
+            name: j.name, created_at: j.created_at,
+            revoked: participants.get(j.participant_id)?.revoked ? 1 : 0,
+          })),
+          seats,
+        });
+      }
+      if (method === "POST") {
+        const maxUses = body?.max_uses;
+        const hours = body?.hours === undefined ? 24 : body.hours;
+        if (!Number.isSafeInteger(maxUses) || maxUses < 1 ||
+            !Number.isSafeInteger(hours) || hours < 1 || hours > 168) {
+          return errRes(400, "invalid");
+        }
+        if (maxUses > seats) return errRes(429, "quota");
+        const token = `ami_room_${randomBase64Url(24)}`;
+        const invite = {
+          token, status: "open", used_count: 0, max_uses: maxUses,
+          expires_at: nowSec() + hours * 3600, created_at: nowSec(),
+        };
+        roomInvites.set(roomId, invite);
+        return okRes({
+          max_uses: invite.max_uses,
+          used_count: invite.used_count,
+          expires_at: invite.expires_at,
+          created_at: invite.created_at,
+          status: invite.status,
+          link: `${origin.replace(/\/+$/, "")}/r/${encodeURIComponent(roomId)}/#i=${encodeURIComponent(token)}`,
+        });
+      }
+      if (method === "DELETE") {
+        if (current && current.status === "open") current.status = "revoked";
+        return okRes({ revoked: true });
+      }
+      return errRes(405, "invalid");
+    }
+
     // 6. /api/rooms/{room} 및 /api/rooms/{room}/participants...
     if (parts[0] === "rooms" && parts[1]) {
       const roomId = decodeURIComponent(parts[1]);
       const room = rooms.get(roomId);
       if (!room || room.owner_id !== space.id) return errRes(404, "not_found");
 
+      // 승인 카드에 답할 사람: PATCH /api/rooms/{room}/approver
+      // {approver_participant_id: 참가자 id 또는 null} -> {room_id, approver_participant_id}
+      if (parts[2] === "approver" && parts.length === 3 && method === "PATCH") {
+        const approverId = body?.approver_participant_id;
+        if (approverId !== null && typeof approverId !== "string") {
+          return errRes(400, "invalid");
+        }
+        if (approverId !== null) {
+          const target = participants.get(approverId);
+          if (!target || target.room_id !== roomId || target.revoked ||
+              target.kind !== "human" || target.is_owner) {
+            return errRes(404, "not_found");
+          }
+        }
+        room.approver_participant_id = approverId;
+        return okRes({ room_id: room.id, approver_participant_id: approverId });
+      }
+
       if (parts.length === 2) {
         if (method === "PATCH") {
+          if (body?.assistant_auto_reply !== undefined && body?.name === undefined) {
+            if (typeof body.assistant_auto_reply !== "boolean") return errRes(400, "invalid");
+            room.assistant_auto_reply = body.assistant_auto_reply;
+            return okRes({ room_id: room.id, assistant_auto_reply: room.assistant_auto_reply });
+          }
           const name = checkName(body?.name);
           if (!name) return errRes(400, "invalid");
           room.name = name;
@@ -726,6 +1186,14 @@ export function createMockStore(defaultOrigin = "http://127.0.0.1:8788") {
             name: target.name,
             interval_minutes: target.interval_minutes ?? DEFAULT_INTERVAL_MINUTES,
           });
+        }
+
+        // 비서 연결 확인: 화면(js/assistant-connections.js)이 result.status를 읽는다.
+        if (parts.length === 5 && parts[4] === "connection" && method === "GET") {
+          const target = participants.get(decodeURIComponent(parts[3]));
+          if (!target || target.room_id !== roomId) return errRes(404, "not_found");
+          return okRes({ status: target.revoked ? "revoked"
+            : target.first_read_at ? "read" : "pending" });
         }
 
         if (parts.length === 5 && method === "POST") {

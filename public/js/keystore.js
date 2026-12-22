@@ -1,3 +1,4 @@
+import { clearPushDevice } from "./push-device.js";
 // 공간 열쇠(ams_) 및 초대 참가자 열쇠(amk_) 보관소
 // - #k= 조각을 읽는 즉시 history.replaceState로 주소창에서 제거
 // - sessionStorage는 절대 쓰지 않음(기본은 클로저 메모리 전용)
@@ -9,6 +10,7 @@ const LS_ROOM_PREFIX = "arsen.mailbox.v2.room_key.";
 
 let memorySpaceKey = null;
 const memoryRoomKeys = new Map();
+globalThis.window?.addEventListener?.("mailbox-device-clear", () => { memorySpaceKey = null; memoryRoomKeys.clear(); });
 
 function safeGetLS(key) {
   try {
@@ -35,6 +37,16 @@ function safeRemoveLS(key) {
   }
 }
 
+// 앞머리(ams_/amk_)만 대소문자가 바뀐 열쇠는 앞머리만 소문자로 고쳐 받는다.
+// 뒤쪽 글자는 대소문자를 구분하므로 절대 바꾸지 않는다.
+export function normalizeKeyPrefix(val) {
+  if (typeof val !== "string") return val;
+  const trimmed = val.trim();
+  const match = /^(ams|amk)_/i.exec(trimmed);
+  if (!match) return trimmed;
+  return match[1].toLowerCase() + trimmed.slice(match[1].length);
+}
+
 export function isValidSpaceKey(val) {
   return typeof val === "string" && /^ams_[A-Za-z0-9_-]{16,80}$/.test(val.trim());
 }
@@ -44,20 +56,12 @@ export function isValidParticipantKey(val) {
 }
 
 /**
- * 주소창의 #k= 조각을 읽어 메모리에 넣고, 주소창에서는 즉시 조각(및 실수로 붙은 ?k=)을 지운다.
+ * 주소창에서 열쇠를 즉시 제거하고, 입장 확인을 위해 호출자에게만 반환한다.
  */
-export function consumeUrlFragmentKey(roomIdFromPath = null) {
+export function takeUrlFragmentKey(roomIdFromPath = null) {
   const { pathname, search, hash } = window.location;
-  let extracted = null;
-
-  if (hash && hash.length > 1) {
-    const rawHash = hash.slice(1);
-    const params = new URLSearchParams(rawHash);
-    const k = params.get("k");
-    if (k) {
-      extracted = k.trim();
-    }
-  }
+  const keys = new URLSearchParams(hash.slice(1)).getAll("k");
+  const extracted = keys.length === 1 ? normalizeKeyPrefix(keys[0]) : null;
 
   // 주소창에 ?k= 또는 #k= 가 남아 있지 않도록 즉시 정리
   let cleanSearch = search;
@@ -70,33 +74,53 @@ export function consumeUrlFragmentKey(roomIdFromPath = null) {
     }
   }
 
-  if (extracted || hash.includes("k=") || cleanSearch !== search) {
+  if (keys.length || cleanSearch !== search) {
     window.history.replaceState(null, "", pathname + cleanSearch);
   }
 
-  if (extracted) {
-    if (isValidSpaceKey(extracted)) {
-      setSpaceKey(extracted);
-      return { type: "space", captured: true };
-    }
-    if (roomIdFromPath && isValidParticipantKey(extracted)) {
-      setRoomKey(roomIdFromPath, extracted);
-      return { type: "participant", roomId: roomIdFromPath, captured: true };
-    }
+  if (extracted && !roomIdFromPath && isValidSpaceKey(extracted)) {
+    return { type: "space", key: extracted };
   }
-  return { type: null, captured: false };
+  if (extracted && roomIdFromPath && isValidParticipantKey(extracted)) {
+    return { type: "participant", roomId: roomIdFromPath, key: extracted };
+  }
+  return null;
+}
+
+// Previously loaded controllers still use the older entry contract.
+export function consumeUrlFragmentKey(roomIdFromPath = null) {
+  const entry = takeUrlFragmentKey(roomIdFromPath);
+  if (!entry) return { type: null, captured: false };
+  if (entry.type === "space") setSpaceKey(entry.key);
+  else setRoomKey(entry.roomId, entry.key);
+  return { type: entry.type, ...(entry.roomId ? { roomId: entry.roomId } : {}), captured: true };
+}
+
+// 열쇠 글자가 모두 대문자로 바뀐 경우(앞머리 포함). 뒤쪽 글자는 대소문자를 구분해
+// 되살릴 수 없으므로, 서버에 보내기 전에 원래 열쇠를 다시 복사하라고 알린다.
+export function isAllUppercaseKeyInput(input) {
+  if (typeof input !== "string") return false;
+  const trimmed = input.trim();
+  const fromLink = /#k=([^&\s]+)/.exec(trimmed)?.[1];
+  let candidate = trimmed;
+  if (fromLink) {
+    try { candidate = decodeURIComponent(fromLink); } catch { candidate = fromLink; }
+  }
+  if (!/^(ams|amk)_/i.test(candidate)) return false;
+  const letters = candidate.replace(/[^A-Za-z]/g, "");
+  return letters.length > 4 && letters === letters.toUpperCase();
 }
 
 /** 사용자가 붙여넣은 전체 링크 또는 열쇠 문자열에서 열쇠만 추출 */
 export function parsePastedKeyInput(input) {
   if (typeof input !== "string") return null;
-  const trimmed = input.trim();
+  const trimmed = normalizeKeyPrefix(input);
   if (isValidSpaceKey(trimmed)) return { type: "space", key: trimmed };
   if (isValidParticipantKey(trimmed)) return { type: "participant", key: trimmed };
   try {
     const u = new URL(trimmed, window.location.origin);
     const hp = new URLSearchParams(u.hash.replace(/^#/, ""));
-    const hk = hp.get("k")?.trim() || "";
+    const hk = normalizeKeyPrefix(hp.get("k") || "");
     const roomMatch = /^\/r\/([\w-]+)\/?$/.exec(u.pathname);
     if (isValidSpaceKey(hk)) return { type: "space", key: hk };
     if (isValidParticipantKey(hk)) {
@@ -149,6 +173,7 @@ export function setSpaceRemember(enable) {
 }
 
 export function clearSpaceKey() {
+  void clearPushDevice({owner:true}).catch(()=>{});
   memorySpaceKey = null;
   safeRemoveLS(LS_SPACE_KEY);
   safeRemoveLS(LS_SPACE_REMEMBER);
@@ -194,6 +219,7 @@ export function setRoomRemember(roomId, enable) {
 }
 
 export function clearRoomKey(roomId) {
+  void clearPushDevice({room:roomId}).catch(()=>{});
   if (!roomId) return;
   memoryRoomKeys.delete(roomId);
   safeRemoveLS(LS_ROOM_PREFIX + roomId);

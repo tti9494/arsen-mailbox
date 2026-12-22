@@ -1,0 +1,22 @@
+.chat-document-card {
+  display: inline-flex;
+  flex-direction: column;
+  vertical-align: middle;
+  padding: var(--sp-1) var(--sp-2);
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text) !important;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.chat-document-card small {
+  color: var(--muted);
+}
+
+.chat-document-button {
+  flex-shrink: 0;
+}

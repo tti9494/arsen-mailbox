@@ -1,0 +1,452 @@
+/* 535 공간 보기 정돈(갤러리형). room-gait 가 공간에 data-look 을 붙였을 때만 적용된다.
+   색은 세 가지(종이 바탕·먹색 글·짙은 녹색 강조)이고 그라데이션·흐림·그림자를 쓰지 않는다. 제목은 고운바탕, 본문은 Pretendard. */
+.room-space-entry[data-look], .office-open[data-space-look] > .office-shelf {
+  --sp-paper: light-dark(#fffefb, #1f2a26);
+  --sp-stage: light-dark(#ebe7dc, #151c19);
+  --sp-ink: light-dark(#202c2a, #edf1e8);
+  --sp-muted: light-dark(#5d6661, #a9b5ab);
+  --sp-line: light-dark(#d2d6cc, #3d4a44);
+  --sp-soft: light-dark(#e6ece4, #2a3a33);
+  --sp-accent: light-dark(#1d423a, #cfe7d6);
+  --sp-accent-ink: light-dark(#f6f4ec, #16211d);
+  --sp-radius: 6px;
+  --sp-radius-lg: 8px;
+  --sp-font: "Pretendard Variable", Pretendard, system-ui, sans-serif;
+  --sp-title: "Gowun Batang", serif;
+}
+
+/* ---------- 방 안에 펼친 공간 ---------- */
+.office-open .room-space-entry[data-look] {
+  background: var(--sp-paper); color: var(--sp-ink); border-bottom: 1px solid var(--sp-line); font-family: var(--sp-font);
+}
+/* 방 안에 펼쳤을 때의 배치. 화면을 채운 상태(studio-expanded)는 기존 배치를 그대로 쓴다. */
+.office-open .room-space-entry[data-look]:not(.studio-expanded) {
+  grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; padding: 10px 12px 12px;
+}
+.room-space-entry[data-look] .office-bar { justify-content: flex-start; flex-wrap: wrap; gap: 6px; }
+.room-space-entry[data-look] .office-bar output { margin-inline-end: 4px; color: var(--sp-muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.room-space-entry[data-look] .office-view-options { grid-column: auto; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.room-space-entry[data-look] :is(.office-toolbar, .room-theme-row, .office-stage, .studio-motion, .office-status) { grid-column: 1 / -1; }
+.room-space-entry[data-look] .office-toolbar { flex-wrap: wrap; gap: 6px; }
+.room-space-entry[data-look] :is(.btn, .office-toolbar select, .theme-controls select, .mascot-controls summary) {
+  box-sizing: border-box; min-height: 32px; padding: 0 12px;
+  border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: transparent; color: var(--sp-ink);
+  font: 600 13px/1 var(--sp-font); box-shadow: none; white-space: nowrap; cursor: pointer;
+}
+.room-space-entry[data-look] :is(.office-toolbar select, .theme-controls select) { padding-inline: 8px 4px; max-width: 15em; background: var(--sp-paper); }
+.room-space-entry[data-look] :is(.btn, .mascot-controls summary):is(:hover, :focus-visible):not(:disabled) { border-color: var(--sp-accent); background: var(--sp-soft); }
+.room-space-entry[data-look] :is(.btn, select, summary):focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 1px; }
+.room-space-entry[data-look] .btn:disabled { opacity: .5; cursor: default; }
+.office-open .room-space-entry[data-look] > .btn { border-color: var(--sp-accent); background: var(--sp-accent); color: var(--sp-accent-ink); }
+/* 위의 공통 단추 규칙보다 구체적으로 적는다. 폰은 누른 뒤에도 hover 가 남아 글자가 묻히기 때문이다. */
+.office-open .room-space-entry[data-look] > .btn.btn:is(:hover, :focus-visible):not(:disabled) { border-color: var(--sp-accent); background: var(--sp-accent); color: var(--sp-accent-ink); opacity: .9; }
+.room-space-entry[data-look] .office-segment { border: 1px solid var(--sp-line); border-radius: var(--sp-radius); overflow: hidden; }
+.room-space-entry[data-look] .office-segment button { min-height: 30px; padding: 0 11px; border: 0; border-radius: 0; }
+.room-space-entry[data-look] .office-segment button + button { border-inline-start: 1px solid var(--sp-line); }
+.room-space-entry[data-look] .office-segment [aria-pressed=true] { background: var(--sp-accent); color: var(--sp-accent-ink); }
+.room-space-entry[data-look] .mascot-controls summary { display: inline-flex; align-items: center; list-style: none; }
+.room-space-entry[data-look] .mascot-controls summary::-webkit-details-marker { display: none; }
+.room-space-entry[data-look] .mascot-controls[open] summary { border-color: var(--sp-accent); background: var(--sp-soft); }
+.room-space-entry[data-look] .mascot-picker {
+  width: 232px; gap: 8px; padding: 10px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg);
+  background: var(--sp-paper); color: var(--sp-ink); box-shadow: none; font: 500 13px/1.45 var(--sp-font);
+}
+.room-space-entry[data-look] .mascot-picker select { min-height: 34px; padding-inline: 8px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-paper); }
+.room-space-entry[data-look] .mascot-directions { gap: 4px; }
+.room-space-entry[data-look] :is(.mascot-directions, .mascot-pad) button {
+  min-height: 40px; padding: 0; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-paper); color: var(--sp-ink);
+  font: 600 15px/1 var(--sp-font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.room-space-entry[data-look] :is(.mascot-directions, .mascot-pad) button:is(:hover, :active, :focus-visible):not(:disabled) { border-color: var(--sp-accent); background: var(--sp-soft); }
+.mascot-pad-option { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.mascot-hint { margin: 0; color: var(--sp-muted, inherit); font-size: 12px; line-height: 1.45; word-break: keep-all; }
+.mascot-pad { position: absolute; z-index: 5; right: 12px; bottom: 12px; display: grid; grid-template-columns: repeat(3, 40px); gap: 4px; padding: 6px;
+  border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-paper); }
+.mascot-pad[hidden] { display: none; }
+/* 화면에 방향 패드가 나와 있으면 조작판의 한 걸음 단추는 같은 일을 하므로 숨긴다. 터치 기기에는 키보드 안내를 보이지 않는다. */
+.room-space-entry:has(.mascot-pad:not([hidden])) .mascot-directions { display: none; }
+@media (pointer: coarse) { .mascot-hint { display: none; } }
+/* 폰 폭의 방 안 지도는 작아서 구역 이름이 서로 겹친다. 구역은 위 선택 상자로 고르고, 이름은 전체화면에서 보인다. */
+@media (max-width: 760px) { .room-space-entry[data-look]:not(.studio-expanded) .plan-zone { display: none; } }
+.studio-live .mascot-pad { bottom: 84px; right: 16px; }
+
+.room-space-entry[data-look] .office-stage,
+.room-space-entry[data-look] .office-stage[data-theme] {
+  border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg);
+  background: var(--sp-stage); color: var(--sp-ink); outline: none;
+}
+.room-space-entry[data-look]:not(.studio-expanded) .office-stage { height: clamp(180px, 32vh, 360px); }
+.room-space-entry[data-look] .office-stage > canvas, .room-space-entry[data-look] .office-flat { animation: space-in .28s ease-out; }
+@keyframes space-in { from { opacity: 0; } }
+.room-space-entry[data-look] .office-overlay > * { max-width: 10em; border-radius: 4px; box-shadow: none; font: 600 11px/1.3 var(--sp-font); }
+.room-space-entry[data-look] .office-overlay button { padding: 2px 7px; border: 1px solid var(--sp-line); background: var(--sp-paper); color: var(--sp-ink); }
+.room-space-entry[data-look] .office-overlay :is(.pin, .online)::before {
+  content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%; vertical-align: 1px;
+  box-shadow: inset 0 0 0 1.5px var(--sp-muted);
+}
+.room-space-entry[data-look] .office-overlay .online::before { background: #3f9d6b; box-shadow: none; }
+.room-space-entry[data-look] .office-overlay .active { border-color: var(--sp-accent); outline: 1px solid var(--sp-accent); }
+.room-space-entry[data-look] .office-overlay .zone-sign { padding: 2px 7px; border: 1px solid var(--sp-line); background: var(--sp-paper); color: var(--sp-muted); letter-spacing: .02em; }
+.room-space-entry[data-look] .office-overlay .speech { padding: 4px 8px; border: 1px solid var(--sp-line); background: var(--sp-paper); color: var(--sp-ink); }
+.room-space-entry[data-look] :is(.plan-zone, .plan-name) { border: 1px solid var(--sp-line); border-radius: 4px; background: var(--sp-paper); color: var(--sp-ink); font: 600 10.5px/1.3 var(--sp-font); }
+.room-space-entry[data-look] .plan-zone { color: var(--sp-muted); padding: 1px 6px; }
+.room-space-entry[data-look] .plan-speech:not(:empty) { padding: 4px; background: var(--sp-paper); border-top: 1px solid var(--sp-line); }
+.room-space-entry[data-look] .plan-speech span { border: 1px solid var(--sp-line); border-radius: 4px; background: var(--sp-paper); color: var(--sp-ink); font: 500 11px/1.3 var(--sp-font); }
+.room-space-entry[data-look] :is(.office-status, .studio-motion) { color: var(--sp-muted); font-size: 12px; }
+.room-space-entry[data-look] .room-theme-row a { color: var(--sp-accent); font-size: 13px; }
+
+.space-loading {
+  position: absolute; inset: 0; z-index: 4; display: grid; place-content: center; justify-items: center; gap: 10px;
+  background: var(--sp-stage); color: var(--sp-muted); font: 600 13px/1.4 var(--sp-font);
+}
+.space-loading[hidden] { display: none; }
+.space-loading::after { content: ""; width: 32px; height: 2px; background: var(--sp-accent); animation: space-wait 1.1s ease-in-out infinite alternate; }
+@keyframes space-wait { from { transform: translateX(-32px); } to { transform: translateX(32px); } }
+
+.office-open[data-space-look] > .office-shelf {
+  padding: 14px 12px; border-inline-start: 1px solid var(--sp-line); background: var(--sp-paper); color: var(--sp-ink); font: 500 13px/1.5 var(--sp-font);
+}
+.office-open[data-space-look] > .office-shelf h3 { margin: 14px 0 8px; font: 700 1.02rem/1.3 var(--sp-title); }
+.office-open[data-space-look] > .office-shelf h3:first-of-type { margin-top: 0; }
+.office-open[data-space-look] > .office-shelf textarea {
+  box-sizing: border-box; min-height: 64px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius);
+  background: transparent; color: inherit; font: inherit; resize: vertical;
+}
+.office-open[data-space-look] > .office-shelf textarea:focus-visible { outline: 2px solid var(--sp-accent); outline-offset: 1px; }
+.office-open[data-space-look] > .office-shelf .btn {
+  min-height: 32px; padding: 0 12px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: transparent; color: var(--sp-ink);
+  font: 600 13px/1 var(--sp-font); box-shadow: none;
+}
+.office-open[data-space-look] > .office-shelf .btn:is(:hover, :focus-visible):not(:disabled) { border-color: var(--sp-accent); background: var(--sp-soft); }
+.office-open[data-space-look] > .office-shelf ul { margin: 0 0 8px; padding-inline-start: 16px; color: var(--sp-ink); }
+.office-open[data-space-look] > .office-shelf ul:empty { display: none; }
+
+/* ---------- 전체 화면 3D ---------- */
+.office-open .room-space-entry[data-look].studio-live { background: var(--sp-stage); border: 0; padding: 0; }
+.room-space-entry[data-look].studio-live .office-stage { border: 0; border-radius: 0; }
+.room-space-entry[data-look] .live-office { color: var(--sp-ink); font: 500 13px/1.45 var(--sp-font); animation: space-in .3s ease-out; }
+.room-space-entry[data-look] .live-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--sp-accent); }
+.room-space-entry[data-look] :is(.live-hud, .live-log, .live-inspector, .live-composer),
+.room-space-entry[data-look].studio-live > .room-theme-row {
+  border: 1px solid var(--sp-line); border-radius: var(--sp-radius-lg); background: var(--sp-paper); color: var(--sp-ink);
+  box-shadow: none; backdrop-filter: none;
+}
+.room-space-entry[data-look] .live-hud { padding: 8px 10px 8px 16px; }
+.room-space-entry[data-look] .live-name { font: 700 17px/1.3 var(--sp-title); }
+.room-space-entry[data-look] .live-tally { color: var(--sp-muted); }
+.room-space-entry[data-look] :is(.live-btn, .live-close, .live-field select) {
+  min-height: 32px; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: transparent; color: var(--sp-ink);
+  font: 600 12.5px/1 var(--sp-font);
+}
+.room-space-entry[data-look] .live-field select { background: var(--sp-paper); }
+.room-space-entry[data-look] :is(.live-btn, .live-close):is(:hover, :focus-visible):not(:disabled) { border-color: var(--sp-accent); background: var(--sp-soft); outline: none; }
+.room-space-entry[data-look] :is(.live-btn[aria-pressed=true], .live-primary) { border-color: var(--sp-accent); background: var(--sp-accent); color: var(--sp-accent-ink); }
+.room-space-entry[data-look] .live-tools .mascot-controls summary { min-height: 32px; }
+.room-space-entry[data-look] .live-log h3, .room-space-entry[data-look] .live-inspector h4 { font: 700 15px/1.3 var(--sp-title); }
+.room-space-entry[data-look] .live-log h3 { border-bottom-color: var(--sp-line); }
+.room-space-entry[data-look] .live-inspector h4 { border-top-color: var(--sp-line); }
+.room-space-entry[data-look] .live-beat { padding: 1px 7px; border: 1px solid var(--sp-line); border-radius: 999px; background: transparent; color: var(--sp-muted); font: 600 10.5px/1.5 var(--sp-font); }
+.room-space-entry[data-look] .live-log-list li { border-bottom: 1px solid var(--sp-line); animation: none; }
+.room-space-entry[data-look] :is(.live-log-list time, .live-recent time) { color: var(--sp-muted); font: 500 11px/1.4 var(--sp-font); font-variant-numeric: tabular-nums; }
+.room-space-entry[data-look] :is(.live-log-list b, .live-log-list button) { color: var(--sp-ink); font: 700 12.5px/1.4 var(--sp-font); text-decoration-color: var(--sp-line); }
+.room-space-entry[data-look] :is(.live-log-list li > span, .live-recent li, .live-detail, .live-facts dd) { color: var(--sp-ink); }
+.room-space-entry[data-look] :is(.live-empty, .live-who small, .live-field > span, .live-facts dt, .live-note) { color: var(--sp-muted); }
+.room-space-entry[data-look] .live-chip { border-radius: 999px; }
+.room-space-entry[data-look] .live-switch { border: 1px solid var(--sp-line); background: transparent; color: var(--sp-muted); font-family: var(--sp-font); }
+.room-space-entry[data-look] .live-switch[aria-checked=true] { border-color: var(--sp-accent); background: var(--sp-accent); color: var(--sp-accent-ink); }
+.room-space-entry[data-look] .live-seg { border-color: var(--sp-line); border-radius: var(--sp-radius); }
+.room-space-entry[data-look] .live-seg button { background: transparent; color: var(--sp-ink); border-right-color: var(--sp-line); font-family: var(--sp-font); }
+.room-space-entry[data-look] .live-seg [aria-pressed=true] { background: var(--sp-accent); color: var(--sp-accent-ink); }
+.room-space-entry[data-look] .live-hint { padding: 3px 12px; border: 1px solid var(--sp-line); border-radius: 999px; background: var(--sp-paper); color: var(--sp-muted); font-size: 11.5px; }
+.room-space-entry[data-look] .live-draft { border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: transparent; color: var(--sp-ink); }
+.room-space-entry[data-look] .live-draft::placeholder { color: var(--sp-muted); }
+.room-space-entry[data-look] .live-draft:focus-visible { border-color: var(--sp-accent); outline: 1px solid var(--sp-accent); }
+.room-space-entry[data-look] .live-sent { background: var(--sp-paper); color: var(--sp-ink); border: 1px solid var(--sp-line); }
+
+/* 이름표와 말풍선 */
+.room-space-entry[data-look] .live-pin {
+  gap: 6px; margin-top: 4px; padding: 2px 8px 2px 7px; border: 1px solid var(--sp-line); border-radius: 4px;
+  background: var(--sp-paper); color: var(--sp-ink); box-shadow: none; font: 600 11.5px/1.35 var(--sp-font);
+}
+.room-space-entry[data-look] .live-pin::before { width: 6px; height: 6px; background: #3f9d6b; animation: none; }
+.room-space-entry[data-look] .live-pin[data-state=off] { color: var(--sp-muted); }
+.room-space-entry[data-look] .live-pin[data-state=off]::before { background: var(--sp-muted); }
+.room-space-entry[data-look] .live-pin[data-state=called]::before { background: #c58a3d; }
+.room-space-entry[data-look] .live-pin[data-state=working]::before { background: #2f8f88; }
+.room-space-entry[data-look] .live-pin[data-state=unknown]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--sp-muted); }
+.room-space-entry[data-look] .live-pin:is([data-active=true], :hover, :focus-visible) { border-color: var(--sp-accent); background: var(--sp-paper); outline: 1px solid var(--sp-accent); }
+/* 이름표의 얼굴은 좌석 지도·비서 설정과 같은 초상이다. */
+.live-pin-face { display: none; }
+.room-space-entry[data-look] .live-pin { padding: 2px 8px 2px 3px; }
+.room-space-entry[data-look] .live-pin-face {
+  display: block; order: -1; flex: none; width: 18px; height: 18px; border-radius: 3px;
+  background-image: url(./portraits-3cd12cae.webp); background-size: 400% 300%; background-color: var(--sp-soft);
+}
+.room-space-entry[data-look] .live-pin-face.plan-original { background-image: url(./characters.svg); background-size: 300% 100%; }
+.room-space-entry[data-look] .live-pin::before { order: 0; }
+.room-space-entry[data-look] .live-bubble {
+  max-width: 240px; padding: 7px 11px; border: 1px solid var(--sp-line); border-radius: 8px; background: var(--sp-paper); color: var(--sp-ink);
+  box-shadow: none; font: 500 12.5px/1.45 var(--sp-font); animation: space-in .2s ease-out;
+}
+.room-space-entry[data-look] .live-bubble::after { bottom: -6px; width: 10px; height: 10px; margin-left: -5px; border-radius: 0; border: solid var(--sp-line); border-width: 0 1px 1px 0; }
+.room-space-entry[data-look] .live-emote { box-shadow: none; border: 1px solid var(--sp-line); background: var(--sp-paper); color: var(--sp-ink); font-family: var(--sp-font); }
+
+@media (max-width: 760px) {
+  /* 좁은 화면: 첫 줄은 닫기와 공간 단추, 둘째 줄은 보기 방식과 자리 도구(옆으로 밀기), 그 아래가 지도다. */
+  .office-open .room-space-entry[data-look]:not(.studio-expanded) { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; padding: 6px 8px 8px; max-height: 52dvh; }
+  .office-open .room-space-entry[data-look]:not(.studio-expanded) > .btn { flex: none; }
+  .room-space-entry[data-look]:not(.studio-expanded) .office-bar { flex: 1 1 60%; min-width: 0; flex-wrap: nowrap; gap: 5px; }
+  .room-space-entry[data-look]:not(.studio-expanded) .office-view-options { flex: none; flex-wrap: nowrap; gap: 5px; }
+  .room-space-entry[data-look]:not(.studio-expanded) .office-toolbar { flex: 1 1 0; min-width: 0; }
+  .room-space-entry[data-look]:not(.studio-expanded) :is(.room-theme-row, .office-stage, .office-status) { flex: 0 0 100%; box-sizing: border-box; min-width: 0; }
+  .room-space-entry[data-look]:not(.studio-expanded) .studio-motion { display: none; }
+  /* 참가자 수는 방 제목 아래에 이미 있다. 좁은 화면에서는 단추 한 줄을 지킨다. */
+  .room-space-entry[data-look]:not(.studio-expanded) .office-bar output { display: none; }
+  .room-space-entry[data-look] :is(.btn, .office-toolbar select, .mascot-controls summary) { min-height: 34px; padding: 0 8px; font-size: 12.5px; }
+  .room-space-entry[data-look] .office-segment button { min-height: 32px; padding: 0 8px; }
+  .room-space-entry[data-look] .office-toolbar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .room-space-entry[data-look] .office-toolbar > * { flex: none; }
+  .room-space-entry[data-look] .office-toolbar select { max-width: 9.5em; }
+  .room-space-entry[data-look]:not(.studio-expanded) .office-stage, .room-space-entry[data-look]:not(.studio-expanded) .office-stage[data-theme] { height: min(21dvh, 148px); }
+  .room-space-entry[data-look] .mascot-picker { inset-inline: auto 0; }
+  .mascot-pad { right: 8px; bottom: 8px; grid-template-columns: repeat(3, 44px); }
+  .room-space-entry[data-look]:not(.studio-expanded) .mascot-pad { bottom: 2px; right: 2px; gap: 0; padding: 2px; }
+  /* 낮은 폰(세로 736px 미만)에서 화면 방향 패드를 켰을 때만 지도를 패드(138px)+여백 높이로 지켜 윗줄이 잘리지 않게 한다. */
+  .room-space-entry[data-look]:not(.studio-expanded) .office-stage:has(.mascot-pad:not([hidden])) { min-height: 142px; }
+  .room-space-entry[data-look] .mascot-pad button { min-height: 44px; }
+}
+/* 세로 740px 미만 폰: 공간을 펼쳐도 대화 목록을 먼저 지킨다. 지도는 '지도 펼치기' 단추 띠로 시작하고, 단추로만 펼치고 접는다. */
+.map-toggle { display: none; }
+@media (max-width: 760px) and (max-height: 739px) {
+  .room-space-entry[data-look]:not(.studio-expanded) .map-toggle { display: inline-flex; align-items: center; justify-content: center; position: absolute; z-index: 7; top: 4px; left: 4px; min-height: 44px; min-width: 44px; padding: 0 12px; font-size: 13px; }
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]) .office-stage { height: 52px !important; min-height: 0 !important; }
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]) .office-stage > :not(.map-toggle) { visibility: hidden; }
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]) .map-toggle { inset: 4px; width: auto; }
+  /* 지도를 접으면 화면 방향 패드도 함께 가려지므로, 조작판의 한 걸음 단추는 다시 보인다. */
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]) .mascot-directions { display: grid; }
+}
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 519px) {
+  .room-space-entry[data-look] .live-btn { min-height: 36px; padding: 0 8px; }
+  .room-space-entry[data-look] .live-actions :is(.live-btn, .mascot-controls summary) { min-height: 44px; padding: 0 8px; }
+  .room-space-entry[data-look] .live-name { font-size: 15px; min-width: 3em; }
+  .studio-live .mascot-pad { bottom: 72px; right: 10px; }
+}
+/* 손가락으로 누르는 기기: 누르는 것은 모두 44px 이상(위의 좁은 화면 규칙보다 뒤에 둔다). */
+@media (pointer: coarse) {
+  .room-space-entry[data-look] :is(.btn, .office-toolbar select, .theme-controls select, .mascot-controls summary, .mascot-picker select,
+    .office-segment button, .live-btn, .live-close, .live-switch, .live-seg button, .live-field select),
+  .office-open[data-space-look] > .office-shelf .btn { min-height: var(--touch-min, 44px); }
+  .room-space-entry[data-look] :is(.mascot-directions, .mascot-pad) button { min-height: var(--touch-min, 44px); min-width: 44px; }
+  .room-space-entry[data-look] .mascot-picker { width: 248px; }
+  .mascot-pad { grid-template-columns: repeat(3, 44px); }
+  .room-space-entry[data-look] .live-switch { min-width: 60px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-space-entry[data-look] :is(.office-stage > canvas, .office-flat, .live-office, .live-bubble), .space-loading::after { animation: none; }
+}
+
+/* 캐릭터 이름표 숨기기(전체 화면 3D의 '이름표' 단추, 기기에 기억). 2D 지도의 이름도 따른다. 구역 이름은 그대로 둔다. */
+:root[data-space-names="off"] :is(.live-pin, .plan-name, .room-space-entry .office-overlay .pin) { display: none !important; }
+.space-names-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+/* 터치 기기에서 '이름표' 단추는 위 규칙(도구줄 단추 44px)을 따른다. 폰 전체 화면: 단추가 늘어도 방 이름과 겹치지 않게 도구줄은 옆으로 밀어 보고, '닫기'는 도구줄 바깥 오른쪽 칸에 고정해 겹치지 않게 한다. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 519px) {
+  .room-space-entry[data-look] .live-hud { grid-template-columns: auto minmax(0, 1fr); }
+  .room-space-entry[data-look] .live-actions { min-width: 0; gap: 6px; }
+  .room-space-entry[data-look] .live-tools { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .room-space-entry[data-look] .live-exit { flex: none; background: var(--sp-paper); }
+}
+
+/* Neutral controls let the map and current selection carry the emphasis. */
+.room-space-entry[data-look], .office-open[data-space-look] > .office-shelf {
+  --sp-paper: light-dark(#fafaf8,#22262c);
+  --sp-stage: light-dark(#eceff1,#171a1f);
+  --sp-ink: light-dark(#222b35,#f1f3f6);
+  --sp-muted: light-dark(#505c69,#b9c2cf);
+  --sp-line: light-dark(#cad2da,#525d6d);
+  --sp-soft: light-dark(#e6eef0,#303e47);
+  --sp-accent: light-dark(#2e5861,#afd0d6);
+  --sp-accent-ink: light-dark(#fff,#142025);
+}
+.room-space-entry[data-look] .space-view-settings { grid-column: 1 / -1; min-width: 0; }
+.room-space-entry[data-look] .space-view-settings > summary { display: inline-flex; align-items: center; gap: 7px; list-style: none; }
+.room-space-entry[data-look] .space-view-settings > summary::-webkit-details-marker { display: none; }
+.room-space-entry[data-look] .space-view-settings > summary::after { content: "⌄"; }
+.room-space-entry[data-look] .space-view-settings[open] > summary::after { transform: rotate(180deg); }
+.room-space-entry[data-look] .space-view-settings-panel { display: grid; gap: 4px; padding: 8px; margin-block-start: 4px; border: 1px solid var(--sp-line); border-radius: 8px; }
+.room-space-entry[data-look] .space-view-settings-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.room-space-entry[data-look] .space-view-caption { min-width: 4em; color: var(--sp-muted); font-size: 12px; }
+.room-space-entry[data-look] .space-view-settings-row .office-toolbar { flex: 1 1 12em; flex-wrap: wrap; overflow: visible; }
+.room-space-entry[data-look].studio-live > .space-view-settings { display: none; }
+@media(min-width:1000px) {
+  .office-open:not(.office-vertical) .room-space-entry[data-look] .space-shelf-trigger { display:none; }
+}
+@media(max-width:760px) {
+  .room-space-entry[data-look]:not(.studio-expanded) .office-bar { flex: 1 1 auto; flex-wrap:wrap; }
+  .room-space-entry[data-look] .space-view-settings { flex: 0 0 100%; }
+  .room-space-entry[data-look] .space-view-settings-row :is(button,select,summary) { min-height: 36px; }
+}
+.room-space-entry[data-look] .live-zones { align-items: center; gap: 6px; color: var(--sp-muted); font-size: 12px; }
+.room-space-entry[data-look] .live-zones select { background: var(--sp-paper); padding-inline: 8px 14px; max-width: 100%; }
+.room-space-entry[data-look] .live-hud:has(.live-view-settings:not([hidden])) { flex-wrap: wrap; }
+.room-space-entry[data-look] .live-view-settings:not([hidden]) { display: flex; flex: 0 0 100%; flex-wrap: wrap; gap: 5px; grid-column: 1 / -1; }
+@media (pointer:coarse) and (max-width:899px) {
+  .room-space-entry[data-look] .live-view-settings:not([hidden]) { grid-row: 4; }
+  .room-space-entry[data-look] .live-view-settings :is(button,select) { min-height: 44px; }
+}
+.room-space-entry[data-look] .office-view-options .office-segment .btn,
+.room-space-entry[data-look] .space-view-settings .office-segment .btn {
+  background: var(--sp-paper); color: var(--sp-ink);
+}
+.room-space-entry[data-look] .office-view-options .office-segment .btn[aria-pressed="true"],
+.room-space-entry[data-look] .space-view-settings .office-segment .btn[aria-pressed="true"] {
+  background: var(--sp-accent); color: var(--sp-accent-ink); font-weight: 800;
+  box-shadow: inset 0 -2px currentColor;
+}
+.room-space-entry[data-look] .office-view-options .office-segment .btn,
+.room-space-entry[data-look] .space-view-settings .office-segment .btn { transition: none; }
+
+/* 717 폰 폭: 캐릭터 패널을 화면 안에 연다. 화면 기준(fixed)이라 옆으로 미는 도구줄(.live-tools)에 잘리지 않고, top 을 비워 단추 바로 아래(정적 위치)에 놓인다. */
+@media (max-width: 760px), (pointer: coarse) and (max-width: 899px) {
+  .room-space-entry[data-look] .mascot-controls[open] > .mascot-picker { position: fixed; top: auto; bottom: auto; inset-inline: max(8px, env(safe-area-inset-left)) max(8px, env(safe-area-inset-right)); width: auto; max-width: 420px; margin-top: 4px; z-index: 12; }
+  /* 3D 전체 화면에서 작업 현황 칩(z-index 6)은 패널이 든 3D 층(z-index 3) 위에 그려지므로, 패널이 열린 동안만 감춘다. */
+  .room-space-entry[data-look].studio-live:has(.mascot-controls[open]) > .work-stages { visibility: hidden; }
+}
+
+/* 758 보기 설정 = 한 장의 패널. 닫힌 동안은 '보기 설정' 단추 하나, 열면 제목·닫기 머리와 구분선 아래에
+   '이름 컨트롤' 짝이 이어진 카드. 넓은 화면은 짝을 한 줄에 흘려 두 줄 안팎(약 110px)으로 두어 지도·입력창을 밀어내지 않고,
+   폰(760px 이하)은 지도를 밀지 않도록 화면 아래에서 올라오는 시트로 띄운다. */
+.room-space-entry[data-look] .space-view-settings[open] > summary { display: none; }
+.room-space-entry[data-look] .space-view-settings-panel {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; padding: 0 0 2px; margin: 0; box-sizing: border-box;
+  border: 1px solid var(--sp-line); border-radius: 10px; background: var(--sp-paper); color: var(--sp-ink);
+}
+.room-space-entry[data-look] .space-view-settings-head {
+  flex: 0 0 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 3px 2px 12px; border-bottom: 1px solid var(--sp-line);
+}
+.room-space-entry[data-look] .space-view-settings-title { font-size: 13px; font-weight: 700; color: var(--sp-ink); }
+.room-space-entry[data-look] .space-view-settings-close { min-width: 30px; min-height: 30px; padding: 0; justify-content: center; background: transparent; border-color: transparent; color: var(--sp-ink); }
+.room-space-entry[data-look] .space-view-settings-close:hover { border-color: var(--sp-line); }
+.room-space-entry[data-look] .space-view-settings-panel > .space-view-settings-row {
+  display: flex; flex: 0 1 auto; align-items: center; gap: 8px; flex-wrap: nowrap; min-width: 0; padding: 5px 12px 3px;
+}
+.room-space-entry[data-look] .space-view-settings-panel .space-view-caption { flex: none; min-width: 0; font-size: 12.5px; color: var(--sp-muted); white-space: nowrap; }
+.room-space-entry[data-look] .space-view-settings-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.room-space-entry[data-look] .space-view-settings-controls .office-toolbar { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 5px; overflow: visible; min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
+.room-space-entry[data-look] .space-view-settings-controls select { max-width: min(100%, 13em); text-overflow: ellipsis; } /* 긴 비서 이름이 줄을 늘리지 않게 */
+@media (max-width: 760px) {
+  .room-space-entry[data-look]:not(.studio-live) .space-view-settings[open] > .space-view-settings-panel {
+    position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain;
+    display: grid; gap: 0; padding: 0 0 max(8px, env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; border-bottom: 0;
+    box-shadow: 0 -10px 30px rgb(0 0 0 / .28);
+  }
+  .room-space-entry[data-look] .space-view-settings-head { position: sticky; top: 0; z-index: 1; background: var(--sp-paper); padding: 4px 6px 4px 16px; border-radius: 14px 14px 0 0; }
+  .room-space-entry[data-look] .space-view-settings-title { font-size: 15px; }
+  .room-space-entry[data-look] .space-view-settings-close { min-width: 44px; min-height: 44px; }
+  .room-space-entry[data-look] .space-view-settings-panel > .space-view-settings-row {
+    display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 8px; padding: 8px 16px;
+  }
+  .room-space-entry[data-look] .space-view-settings-panel > .space-view-settings-row + .space-view-settings-row { border-top: 1px solid var(--sp-soft); }
+  .room-space-entry[data-look] .space-view-settings-panel .space-view-caption { font-size: 13px; white-space: normal; }
+}
+/* 757 세로 배치(옆 패널)는 1000px 이상에서만 성립한다. 좁은 화면에서는 '화면 배치' 줄을 숨기고, 이미 '세로'로 기억된 공간도 지도를 좁히지 않는다. */
+@media (max-width: 999px) {
+  .room-space-entry[data-look] .space-view-settings .space-view-layout-row { display: none; }
+  .room-space-entry[data-look] .space-view-settings-panel > .space-view-layout-row + .space-view-settings-row { border-top: 0; }
+  .office-vertical .room-space-entry[data-look]:not(.studio-expanded) .office-stage { width: auto; justify-self: stretch; }
+}
+
+/* 758-b 공간을 연 채 대화 목록이 좁은 띠로 줄면, 잘린 말풍선이 공간 패널 바로 아래에 반쯤 비쳐 겹쳐 보였다.
+   공간 칸 아래에 구분선을 긋고(배경은 이미 불투명), 대화 목록 위쪽 28px(폰 12px)은 흐리게 사라지게 하며,
+   목록이 64px 미만으로 줄면(room-gait 가 office-chat-squeezed 를 붙임) 그 띠의 글을 눈에서만 감춘다. */
+.office-open[data-space-look]:not(.office-vertical) > .room-space-entry[data-look]:not(.studio-expanded) {
+  position: relative; z-index: 1; border-bottom: 1px solid var(--sp-line); box-shadow: 0 6px 8px -6px rgb(0 0 0 / .3);
+}
+/* 758-d 흐림만으로는 그 띠에 걸린 글 줄이 옅게 잘린 채 비쳤다. room-gait 가 걸린 줄의 아래 끝을 --chat-cut 으로, 그 아래 첫 줄의 위를 --chat-next 로 넘긴다.
+   --chat-cut 까지는 통째로 가리고, 흐림은 다음 줄이 시작하기 전까지만(길어도 28px, 폰 12px) 올린다. 두 값이 없으면(이전 스크립트) 전처럼 위쪽 28px·12px 흐림이다. */
+.office-open[data-space-look]:not(.office-vertical) #messages-scroll-box {
+  --chat-fade: 28px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--chat-cut, 0px), #000 min(var(--chat-next, 100vh), var(--chat-cut, 0px) + var(--chat-fade)));
+  mask-image: linear-gradient(to bottom, transparent var(--chat-cut, 0px), #000 min(var(--chat-next, 100vh), var(--chat-cut, 0px) + var(--chat-fade)));
+}
+@media (max-width: 760px) {
+  .office-open[data-space-look]:not(.office-vertical) #messages-scroll-box { --chat-fade: 12px; }
+}
+/* 눈에만 가린다(opacity). visibility·display 와 달리 화면 낭독기는 감춘 동안에도 대화를 읽는다. */
+.office-open.office-chat-squeezed[data-space-look]:not(.office-vertical) #messages-scroll-box > * { opacity: 0; }
+
+/* 757 폰 가로(낮은 터치 화면): 방 안 공간이 대화 목록을 다 덮지 않게 폰 세로와 같은 높이 상한을 둔다. */
+@media (pointer: coarse) and (max-height: 519px) {
+  .office-open .room-space-entry[data-look]:not(.studio-expanded) { max-height: 52dvh; overflow: auto; }
+}
+/* 757 폰 전체 화면: 비서 설정 카드가 열린 동안 작업 현황 칩(z-index 6)이 카드 머리(이름·닫기)를 가리지 않게 감춘다.
+   폰 가로에서는 칩을 아래 입력칸 위가 아니라 위쪽 도구줄 바로 밑에 둔다. */
+@media (pointer: coarse) and (max-width: 899px), (pointer: coarse) and (max-height: 519px) {
+  .room-space-entry[data-look].studio-live:has(.live-inspector:not([hidden])) > .work-stages { visibility: hidden; }
+}
+@media (pointer: coarse) and (max-height: 519px) {
+  .room-space-entry[data-look].studio-live > .work-stages { top: calc(var(--live-hud-bottom, 120px) + 6px); bottom: auto; flex-direction: column; }
+  .room-space-entry[data-look].studio-live > .work-stages .work-stage-panel { margin: 6px 0 0; }
+}
+
+/* ---------- 2026-12-08 방향 패드는 무대 밖 ----------
+   패드가 무대 안 오른쪽 아래에 떠 있으면 그 자리의 캐릭터와 이름표를 덮는다. room-gait 가 패드를 무대 바로 다음 칸에 붙이고,
+   여기서 자리를 정한다: 전체 화면과 세로 배치는 무대 아래 가운데, 방 안에 펼친 공간과 낮은 가로 화면은 무대 오른쪽 옆.
+   위쪽의 무대 안 자리 규칙(.mascot-pad 기본, .studio-live .mascot-pad, 폰 규칙)은 이전 스크립트를 아직 쥔 화면에서만 쓰인다.
+   --pad-band: 전체 화면에서 패드에 내주는 띠. --pad-side: 한 줄에 무대와 나란히 둘 때 패드 폭 + 사이 간격. */
+.room-space-entry[data-look] { --pad-band: 158px; --stage-chrome: 158px; --pad-side: 162px; }
+@media (max-width: 760px) { .room-space-entry[data-look] { --stage-chrome: 232px; --pad-side: 158px; } }
+@media (max-width: 760px), (pointer: coarse) { .room-space-entry[data-look] { --pad-band: 170px; } }
+.room-space-entry > .mascot-pad { position: static; grid-column: 1 / -1; justify-self: center; flex: none; width: max-content; margin: 2px auto 0; }
+/* 방 안에 펼친 공간: 아래에 두면 그 높이만큼 대화 목록이 밀려나거나(PC) 높이 상한에 패드가 잘린다(폰).
+   2D 지도는 무대보다 폭이 좁아 옆자리가 남으므로 무대 오른쪽 옆에 둔다. */
+.room-space-entry[data-look]:not(.studio-expanded):has(> .mascot-pad:not([hidden])) .office-stage { grid-column: 1 / 3; }
+.room-space-entry[data-look]:not(.studio-expanded) > .mascot-pad { grid-column: 3; justify-self: end; margin: 0; }
+@media (max-width: 760px) {
+  /* 폰 폭은 줄바꿈 배치다. 무대의 바깥 폭을 한 줄 그대로 두고(앞 칸과 같은 줄에 서지 않게) 오른쪽 여백 자리에 패드를 당겨 넣는다. */
+  .room-space-entry[data-look]:not(.studio-expanded) { --pad-side: 144px; }
+  .room-space-entry[data-look]:not(.studio-expanded):has(> .mascot-pad:not([hidden])) .office-stage { flex: 0 0 calc(100% - var(--pad-side)); margin-inline-end: var(--pad-side); }
+  .room-space-entry[data-look]:not(.studio-expanded) > .mascot-pad { margin-inline-start: calc(0px - var(--pad-side)); }
+}
+@media (max-width: 760px) and (max-height: 739px) {
+  /* 지도를 접은 동안에는 패드도 숨긴다(조작판의 한 걸음 단추가 대신 보인다). */
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]) > .mascot-pad { display: none; }
+  .room-space-entry[data-look]:not(.studio-expanded):not([data-map-open="true"]):has(> .mascot-pad:not([hidden])) .office-stage { flex-basis: 100%; margin-inline-end: 0; }
+}
+@media (min-width: 1000px) {
+  /* 세로 배치(왼쪽 기둥)는 폭이 좁고 높이가 남는다. 무대 아래 가운데. */
+  .office-vertical .room-space-entry[data-look]:not(.studio-expanded):has(> .mascot-pad:not([hidden])) .office-stage { grid-column: 1 / -1; }
+  .office-vertical .room-space-entry[data-look]:not(.studio-expanded) > .mascot-pad { grid-column: 1 / -1; justify-self: center; margin: 2px auto 0; }
+}
+/* 화면을 채운 2D: 패드 높이만큼 무대를 줄여 스크롤 없이 함께 보이게 한다. */
+.room-space-entry.studio-expanded:not(.studio-live):has(> .mascot-pad:not([hidden])) .office-stage { height: calc(100dvh - var(--stage-chrome) - var(--pad-band)); }
+/* 전체 화면 3D: 무대가 화면을 다 쓰므로 아래에 패드 띠를 두고 무대를 그만큼 줄인다. */
+.office-open .room-space-entry.studio-live:has(> .mascot-pad:not([hidden])) .office-stage { bottom: calc(var(--pad-band) + env(safe-area-inset-bottom, 0px)); }
+.room-space-entry.studio-live > .mascot-pad { position: absolute; left: 50%; right: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); margin: 0; transform: translateX(-50%); }
+/* 작업 현황 줄이 오른쪽 아래에 뜨는 화면에서는 줄을 패드 띠 위(무대의 오른쪽 아래)에 그대로 둔다. */
+@media (min-width: 761px) and (min-height: 520px) {
+  .room-space-entry.studio-live:has(> .mascot-pad:not([hidden])) > .work-stages { bottom: calc(var(--pad-band) + 12px); }
+}
+/* 낮은 가로 화면: 아래 띠를 두면 무대가 남지 않는다. 패드를 무대 오른쪽에 둔다. 무대 위에 뜨는 줄(작업 현황·테마)도 무대 폭 안으로 들인다. */
+@media (orientation: landscape) and (max-height: 519px) {
+  .room-space-entry.studio-expanded:not(.studio-live):has(> .mascot-pad:not([hidden])) .office-stage { flex: 0 0 calc(100% - var(--pad-side)); width: auto; min-width: 0; margin-inline-end: var(--pad-side); height: calc(100dvh - var(--stage-chrome)); }
+  .room-space-entry.studio-expanded:not(.studio-live) > .mascot-pad { margin: 0; margin-inline-start: calc(0px - var(--pad-side)); }
+  .office-open .room-space-entry.studio-live:has(> .mascot-pad:not([hidden])) .office-stage { bottom: 0; right: calc(var(--pad-band) + env(safe-area-inset-right, 0px)); }
+  .room-space-entry.studio-live > .mascot-pad { left: auto; right: calc(8px + env(safe-area-inset-right, 0px)); bottom: auto; top: 50%; transform: translateY(-50%); }
+  .room-space-entry.studio-live:has(> .mascot-pad:not([hidden])) > :is(.work-stages, .room-theme-row) { right: calc(var(--pad-band) + 6px + env(safe-area-inset-right, 0px)); }
+}
+
+/* 개편 3차(F2): 공간 보기 안쪽 단추는 입력 방식과 무관하게 보이는 크기 44px 이상.
+   지도 위 캐릭터 자리 단추(.plan-person)는 캐릭터 배치 그대로 둔다. */
+.room-space-entry[data-look] :is(.btn, .office-toolbar select, .theme-controls select, .mascot-controls summary,
+  .mascot-picker select, .office-segment button, .live-btn, .live-close, .live-switch, .live-seg button,
+  .live-field select, .space-view-settings summary, .space-view-settings-row button,
+  .space-view-settings-row select, .space-view-settings-close, .work-stage),
+.office-open[data-space-look] > .office-shelf .btn {
+  min-height: 44px;
+}
+.room-space-entry[data-look] :is(.office-segment button, .space-view-settings-close, .live-close) { min-width: 44px; }
+.room-space-entry[data-look] :is(.mascot-directions, .mascot-pad) button { min-height: 44px; min-width: 44px; }
+
+/* 개편 5차 F2: 캐릭터 이름표 누르는 자리 44px */
+.room-space-entry[data-look] .space-names-toggle { min-inline-size: 44px; }

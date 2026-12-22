@@ -1,6 +1,6 @@
-/* 우편함 디자인 토큰
+/* ARSEN 우편함 v2 디자인 토큰 (DESIGN.md 3.1 정본)
  * 원색·순백(#FFFFFF)·순흑(#000000)·금색 금지.
- * 밝게 / 어둡게 / 시스템 3모드 지원.
+ * 시스템 밝기와 사용자가 선택한 색상을 지원합니다.
  */
 
 @font-face {
@@ -42,6 +42,9 @@
   --accent-hover: #254B4F;
   --accent-soft: #DFECEA;
   --accent-ink: #F3EFE6;
+  --mailbox-highlight: var(--accent);
+  --mailbox-highlight-hover: var(--accent-hover);
+  --mailbox-highlight-soft: var(--accent-soft);
   --warn: #8B5028;
   --warn-soft: #F3E6DA;
   --danger: #8E3B3B;
@@ -118,7 +121,6 @@
   /* ---- 레이아웃 ---- */
   --topbar-h: 56px;
   --rooms-w: 272px;
-  --members-w: 296px;
   --measure: 720px;
   --page-gutter: 16px;
 
@@ -127,6 +129,33 @@
   --shadow-float: 0 12px 32px rgba(35, 34, 31, 0.16);
   --focus-ring: 0 0 0 3px rgba(47, 93, 98, 0.22);
   --backdrop: rgba(35, 34, 31, 0.44);
+}
+
+:root[data-paper] {
+  --bg: #F6F4EF;
+  --surface: #FCFAF6;
+  --surface-subtle: #EBE8E1;
+  --line: #DCD8CF;
+  --line-strong: #BFBAB0;
+  --text: #272A2D;
+  --muted: #5E6367;
+  --accent: #2C5270;
+  --accent-hover: #213F57;
+  --accent-soft: #E2EAF0;
+  --accent-ink: #FCFAF6;
+  --focus-ring: 0 0 0 3px rgb(44 82 112 / 35%);
+}
+
+:root[data-chat-accent="blue"] {
+  --mailbox-highlight: light-dark(#34598A, #9CBCED);
+  --mailbox-highlight-hover: light-dark(#253F62, #B9D1F5);
+  --mailbox-highlight-soft: light-dark(#E1EAF7, #27364C);
+}
+
+:root[data-chat-accent="plum"] {
+  --mailbox-highlight: light-dark(#754B75, #DCACDA);
+  --mailbox-highlight-hover: light-dark(#583659, #ECC8EA);
+  --mailbox-highlight-soft: light-dark(#EFE3F0, #392A3D);
 }
 
 :root[data-theme="dark"] {

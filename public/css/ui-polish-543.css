@@ -1,0 +1,1264 @@
+/* 543 전체 UI 점검의 작은 수정. 동작은 바꾸지 않고 겹침·넘침·자리만 정리한다. */
+
+/* 입력창: 바깥 줄(.composer-row:focus-within)만 남기고 안쪽 그림자 테두리는 뺀다. */
+.composer-row:focus-within .composer-input:focus { box-shadow: none; }
+
+/* 방 안내 띠: 표식과 문구를 붙여 둔다(양 끝으로 벌어지지 않게). */
+.trust-strip { justify-content: flex-start; }
+.trust-strip > .chip { flex: none; white-space: nowrap; }
+
+/* 사용량 칸: 값이 긴 이미지 저장량 칸은 두 칸을 써서 줄바꿈되지 않게 한다. */
+.usage-stat:has(> .usage-stat-val + .usage-stat-label) { grid-column: span 2; }
+.usage-stat-val { word-break: keep-all; }
+
+/* 좁은 화면·터치: 키보드 단축키 안내는 숨겨 대화 칸을 넓힌다. */
+@media (max-width: 600px), (hover: none) and (pointer: coarse) {
+  #composer-shortcut-hint { display: none; }
+}
+
+/* 손님 입장 화면에도 소식·제보 5링크를 보인다(방 화면용 숨김 규칙보다 우선). */
+body:has(#support-mailbox):has(#entry-heading) .ar-support--page { display: flex; }
+/* 480px 이하는 링크 줄이 본문 끝에 놓이므로(product-support.css) 아래 여백을 두지 않는다. */
+@media (min-width: 481px) {
+  body:has(#support-mailbox):has(#entry-heading) { padding-bottom: calc(55px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* 안내 '처음 사용'의 접힌 고급 항목 */
+.guide-body .doc-more { margin-top: var(--sp-3); border-top: 1px solid var(--line); }
+.guide-body .doc-more > summary { min-height: 44px; display: flex; align-items: center; font-weight: 650; cursor: pointer; }
+
+/* ================= 543 2차: 정리 =================
+   옛 시안(512 A안)처럼 사이드바는 한 줄 목록, 글 머리줄은 이름·시각만, 동작은 필요할 때만 보인다. */
+
+/* ---------- 사이드바 ---------- */
+.room-workspace .rooms-pane .side-head { border-bottom: 0; }
+.room-workspace .rooms-pane .side-head > .btn {
+  min-height: 32px; padding: .2rem .55rem; gap: .25rem;
+  border-color: transparent; background: transparent; color: var(--muted); font-size: var(--fs-13); font-weight: 600;
+}
+.room-workspace .rooms-pane .side-head > .btn:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--text); }
+.room-workspace .rooms-list { padding-top: 0; }
+.room-workspace .rooms-pane .room-card {
+  display: flex; flex-direction: row; align-items: center; min-height: 36px; margin-block: 1px; padding: .3rem .75rem;
+  border: 0; border-radius: var(--radius-sm); background: transparent;
+}
+.room-workspace .rooms-pane .room-card .room-card-top {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+}
+.room-workspace .rooms-pane .room-card-name {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  text-align: start; font-weight: 500; color: var(--muted);
+}
+.room-workspace .rooms-pane .room-card-name::before { color: inherit; opacity: .7; }
+.room-workspace .rooms-pane .room-card:is(:hover, :focus-visible) { background: var(--accent-soft); }
+.room-workspace .rooms-pane .room-card:is(:hover, :focus-visible) .room-card-name,
+.room-workspace .rooms-pane .room-card[aria-current="true"] .room-card-name,
+.room-workspace .rooms-pane .room-card:has(.unread-badge) .room-card-name { color: var(--text); }
+.room-workspace .rooms-pane .room-card[aria-current="true"] { background: var(--accent-soft); }
+.room-workspace .rooms-pane .room-card[aria-current="true"] .room-card-name,
+.room-workspace .rooms-pane .room-card:has(.unread-badge) .room-card-name { font-weight: 700; }
+.room-workspace .rooms-pane :is(.room-card-preview, .room-card-time) { display: none; }
+.room-workspace .rooms-pane .room-restore-label { flex: none; margin-inline-start: .5rem; font-size: var(--fs-12); color: var(--muted); }
+.room-workspace .rooms-pane .room-group-toggle {
+  min-height: 32px; margin-top: .35rem; padding: .2rem .75rem; border: 0; background: transparent;
+  color: var(--muted); font-size: var(--fs-12); font-weight: 600;
+}
+.room-workspace .rooms-pane .room-group-toggle:is(:hover, :focus-visible) { color: var(--text); background: var(--accent-soft); }
+.room-workspace .rooms-pane .unread-nav[aria-pressed="true"] { color: var(--text); background: var(--accent-soft); }
+
+/* 비서: 이름 목록(누르면 그 비서를 고른 채 호명 창이 열린다) */
+.room-workspace .assistant-nav { padding: 0 0 .35rem; border-block-start: 1px solid var(--line); }
+.room-workspace .assistant-nav > .side-fold { padding-inline: .75rem; font-weight: 700; }
+.side-section[open] > .side-fold > .icon { transform: none; }
+.room-workspace .assistant-nav:has(.assistant-shortcuts:empty) { display: none; }
+.side-label { margin: 0; padding: .15rem 1rem .3rem; color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
+.room-workspace .assistant-shortcuts { display: flex; flex-direction: column; flex-wrap: nowrap; gap: 1px; max-height: 9.5rem; padding: 4px .35rem 8px; overflow: auto; scroll-padding-block: 4px; }
+.room-workspace .assistant-shortcut {
+  display: flex; align-items: center; gap: .55rem; min-height: 34px; padding: .25rem .5rem;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--muted);
+  font-size: var(--fs-14); font-weight: 500; text-align: start; cursor: pointer;
+}
+.room-workspace .assistant-shortcut::before {
+  content: attr(data-initial); flex: none; display: grid; place-items: center; inline-size: 22px; block-size: 22px;
+  border-radius: 6px; background: var(--accent-soft); color: var(--text); font-size: var(--fs-12); font-weight: 700;
+}
+.room-workspace .assistant-shortcut:is(:hover, :focus-visible) { background: var(--accent-soft); color: var(--text); }
+
+/* ---------- 글 머리줄 ---------- */
+.msg-actions { display: inline-flex; align-items: center; gap: 2px; min-height: 1.75rem; }
+.messages-scroll .msg-actions .thread-trigger { font-size: var(--fs-12); font-weight: 600; }
+.messages-scroll .msg-actions .msg-reply-btn { position: static; opacity: 1; pointer-events: auto; }
+.messages-scroll .msg-actions .chat-message-menu { min-width: 2rem; }
+@media (hover: hover) and (pointer: fine) {
+  .messages-scroll .msg-row.is-mine .msg-actions { order: -1; }
+  .messages-scroll .msg-actions { opacity: 0; }
+  .messages-scroll .msg-row:is(:hover, :focus-within, .show-actions) .msg-actions { opacity: 1; }
+}
+@media (pointer: coarse) {
+  /* 터치: ⋯만 늘 두고(누를 자리 44px), 나머지는 말풍선을 눌렀을 때 보인다. */
+  .messages-scroll .msg-actions > :not(.chat-message-menu) { display: none; }
+  .messages-scroll .msg-row.show-actions .msg-actions > :not(.chat-message-menu) { display: inline-flex; }
+  .messages-scroll .msg-actions .chat-message-menu { min-width: var(--touch-min); min-height: var(--touch-min); }
+  .messages-scroll .msg-actions :is(.thread-trigger, .msg-reply-btn) { min-width: var(--touch-min); min-height: var(--touch-min); }
+}
+.msg-thread-row { display: flex; margin: 2px var(--sp-1) 0; }
+.msg-thread-row .thread-trigger { display: inline-flex; align-items: center; gap: .3rem; min-height: 28px; padding-inline: .3rem; font-size: var(--fs-13); }
+.msg-thread-row .thread-trigger::before { content: "↳"; font-weight: 400; }
+@media (pointer: coarse) { .msg-thread-row .thread-trigger { min-height: var(--touch-min); } }
+.msg-reply-ref { display: flex; gap: .4rem; min-width: 0; }
+.msg-reply-ref > strong { flex: none; font-weight: 600; }
+.msg-reply-ref > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- 안내 띠 닫기 ---------- */
+.trust-strip[hidden] { display: none; }
+.trust-strip > span:not(.chip) { flex: 1 1 auto; min-width: 0; }
+.trust-strip-close {
+  flex: none; display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; padding: 0;
+  border: 0; border-radius: var(--radius-pill); background: transparent; color: inherit; cursor: pointer;
+}
+.trust-strip-close:is(:hover, :focus-visible) { background: color-mix(in srgb, currentColor 14%, transparent); }
+@media (pointer: coarse) { .trust-strip-close { inline-size: var(--touch-min); block-size: var(--touch-min); margin-block: -8px; } }
+
+/* ---------- 하단 링크: 소식과 제보 사이 구분 ---------- */
+@media (min-width: 601px) {
+  .room-utility > button:first-of-type { margin-inline-start: .6rem; }
+  .room-utility > button:first-of-type::before { content: ""; align-self: stretch; margin: .35rem .9rem .35rem -.75rem; border-inline-start: 1px solid var(--room-line, var(--line)); }
+}
+
+/* ---------- 터치 기기: 누를 자리 44px ---------- */
+@media (pointer: coarse) {
+  .room-workspace .btn, .guest-shell .btn, .sheet-panel .btn { min-height: var(--touch-min); }
+  .room-workspace .icon-btn, .guest-shell .icon-btn, .sheet-panel .icon-btn { min-inline-size: var(--touch-min); min-block-size: var(--touch-min); }
+  #rooms-drawer-toggle { min-height: var(--touch-min); }
+  .room-workspace .rooms-pane .room-card, .room-workspace .assistant-shortcut { min-height: var(--touch-min); }
+  .room-workspace .rooms-pane .side-head > .btn, .room-workspace .rooms-pane .room-group-toggle { min-height: var(--touch-min); }
+}
+
+/* ---------- 비서 추가: 종류 카드는 낮게, 연결 조건은 접어 둔다 ---------- */
+.sheet-panel .kind-card { min-height: 56px; padding: var(--sp-2) var(--sp-3); justify-content: center; }
+.kind-more { margin-top: var(--sp-2); padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.kind-more > summary { display: flex; align-items: center; min-height: var(--touch-min); color: var(--muted); font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.kind-more > summary:is(:hover, :focus-visible) { color: var(--text); }
+.kind-more[open] > summary { margin-bottom: var(--sp-2); }
+
+/* ---------- 참가자·초대: 사람이 적으면 필터·정렬을 두지 않는다 ---------- */
+.sidebar-members[data-few="true"] :is(.roster-options, .members-toolbar > .select) { display: none; }
+.sidebar-members[data-few="true"] .members-toolbar > .btn { flex: 1 1 auto; }
+.room-workspace .sidebar-members .roster-options { font-size: var(--fs-13); }
+
+/* ---------- 새 소식: 닫는 단추를 목록 아래에 붙여 둔다 ---------- */
+.whats-new-list > .whats-new-actions {
+  position: sticky; bottom: calc(-1 * var(--sp-4)); z-index: 1; margin-block-end: calc(-1 * var(--sp-2));
+  padding-block: var(--sp-3); border-top: 1px solid var(--line); background: var(--surface);
+}
+
+/* 본문 영역으로 초점을 옮길 때(건너뛰기 링크, 화면 전환) 영역 전체에 테두리를 그리지 않는다. */
+main[tabindex="-1"]:focus { outline: none; }
+
+/* ---------- 설정: 구역 목차 ---------- */
+.settings-scroll:has(.settings-toc) {
+  padding-top: 0;
+}
+.settings-toc {
+  position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; flex: none;
+  width: 100%; margin: 0; padding: var(--sp-3) 0;
+  overflow-x: auto; scrollbar-width: none; background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.settings-toc::-webkit-scrollbar { display: none; }
+.settings-toc-item {
+  flex: none; min-height: 32px; padding: 0 .7rem; border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--muted); font-size: var(--fs-13); font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.settings-toc-item:is(:hover, :focus-visible) { color: var(--text); border-color: var(--line-strong); }
+.settings-pane .settings-card { scroll-margin-top: 64px; }
+.settings-pane .settings-card h2:focus { outline: none; }
+@media (pointer: coarse) { .settings-toc-item { min-height: var(--touch-min); } }
+
+/* 폰 방 목록: 닫기 단추와 제목이 붙어 보이지 않게 띄운다. */
+.rooms-drawer[open] .pane-topbar .chat-header-left { gap: var(--sp-3); }
+/* 스레드를 열 때 제목으로 초점만 옮긴다. 제목에 테두리 상자를 그리지 않는다. */
+.thread-panel h2:focus { outline: none; }
+
+/* 폰 '더보기' 창: 새 소식·채팅 설정도 다른 항목처럼 이름이 보이는 단추로 둔다(아이콘만 떠 있지 않게). */
+.room-tools > .icon-btn.mobile-only {
+  inline-size: 100%; block-size: auto; min-height: var(--control-h); gap: var(--sp-2); padding: var(--sp-2) var(--sp-4);
+  border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  font-size: var(--fs-14); font-weight: 600;
+}
+.room-tools > .icon-btn.mobile-only::before { order: 1; }
+.room-tools > .whats-new-trigger.mobile-only::before { content: "새 소식"; }
+.room-tools > .icon-btn.mobile-only[aria-label="채팅 설정"]::before { content: "채팅 설정"; }
+@media (pointer: coarse) { .room-tools > .icon-btn.mobile-only { min-height: var(--touch-min); } }
+
+/* 20261205: 한도·오류 안내가 폰 360·390폭에서 단어 중간('도달했습니/다')에서 끊기지 않게 한다. 긴 주소만 넘칠 때 끊는다. */
+.banner, .banner > span, .trust-strip > span, .room-list-error p, .keep-words, .field-hint, .composer-feedback {
+  word-break: keep-all; overflow-wrap: break-word;
+}
+.banner > span { min-width: 0; }
+
+/* Room destinations are rows; assistant actions are separate cards. */
+.room-workspace .rooms-pane {
+  --surface: light-dark(#f7f8f7,#1d2227); --surface-subtle: light-dark(#eef1ef,#272e34);
+  --bg: var(--surface); --text: light-dark(#202a2b,#f0f3f4); --muted: light-dark(#4d5c5c,#bdc8cb);
+  --line: light-dark(#d6dfdd,#435054); --line-strong: light-dark(#718582,#82969a);
+  --accent-ink: light-dark(#fff,#142025);
+  border-inline-end: 1px solid var(--line);
+}
+.room-workspace .rooms-pane .rooms-toolbar { padding-block: .45rem .25rem; border-block-end: 0; }
+.room-workspace .rooms-pane .room-card[aria-current="true"] { box-shadow: inset 3px 0 var(--accent); }
+.room-workspace .assistant-nav {
+  margin: .65rem .7rem .4rem; padding: .35rem 0 .25rem;
+  border: 0; border-block-start: 1px solid var(--line); border-radius: 0; background: transparent;
+}
+.room-workspace .assistant-nav > .side-fold { min-height: 42px; padding-inline: .4rem; }
+.room-workspace .assistant-nav .assistant-shortcut::before { border-radius: 50%; border: 0; background: var(--surface-subtle); }
+.room-workspace .assistant-shortcut-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-workspace .assistant-shortcut-action { margin-inline-start: auto; white-space: nowrap; font-size: var(--fs-12); font-weight: 500; color: var(--muted); }
+/* 672: quiet room navigation. Square room marks, round assistant marks, neutral hover. */
+.room-workspace .rooms-pane .room-card:not([aria-current="true"]):is(:hover,:focus-visible),
+.room-workspace .rooms-pane .side-head > .btn:is(:hover,:focus-visible),
+.room-workspace .assistant-nav .assistant-shortcut:is(:hover,:focus-visible) { background: var(--surface-subtle); }
+.room-workspace .rooms-pane .room-card-name::before {
+  content: ""; display: inline-block; inline-size: .6em; block-size: .6em; margin-inline: .1em .65em;
+  border: 1px solid currentColor; border-radius: 2px; vertical-align: .07em;
+}
+.room-workspace .rooms-pane .side-collapse { color: var(--text); background: var(--surface-subtle); border: 1px solid var(--line); border-radius: 8px; }
+/* Keep related sections nearby when the room list is short. Expanded roster keeps its existing split. */
+@media (min-width: 861px) {
+  .room-workspace .rooms-pane .side-scroll:not(:has(.sidebar-members[open])) > .rooms-list { flex: 0 1 auto; min-height: 0; }
+}
+@media (prefers-reduced-motion:reduce) { .room-workspace .assistant-nav { transition: none; } }
+/* Quiet default shell; personal chat skins and room artwork are untouched. */
+.room-workspace {
+  --room-paper: light-dark(#fcfcfb,#191d23);
+  --room-tint: light-dark(#e5edf1,#2b3640);
+  --room-soft: light-dark(#edf0f2,#252b32);
+  --room-ink: light-dark(#222b35,#f1f3f6);
+  --room-line: light-dark(#d6dde4,#424b59);
+}
+/* 672: secondary room actions stay neutral; send, input and characters keep their colors. */
+.room-workspace :is(.composer-tools-sorted .composer-mention, .room-space-main-action) { background: transparent; color: inherit; font-weight: 650; }
+.room-workspace :is(.composer-tools-sorted .composer-mention, .room-space-main-action):is(:hover,:focus-visible) { background: var(--room-soft); }
+.room-workspace #room-tools > .btn-primary:not(:hover,:focus-visible) { color: var(--room-ink); background: var(--room-soft); border-color: var(--room-line); }
+
+/* ================= 20261220 우편함 화면 개편 1차 =================
+   목표: 휴대폰에서 대화 칸이 먼저 보이게 위·아래 겹을 압축하고,
+   강조색은 현재 방·포커스·보내기에만 쓴다. 동작·API·열쇠 저장은 바꾸지 않는다.
+   이름·색 변경 안내: 루트 BRANDING.md (정본 js/constants.js BRAND_NAME, css/tokens.css). */
+
+/* ---------- 공통: 포커스·강조 절제·보내기 ---------- */
+.room-workspace :is(button, a, input, select, textarea, summary):focus-visible,
+.public-page :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+/* 보내기가 화면에서 가장 눈에 띄는 단추 */
+.composer-wrap .btn-primary {
+  flex: none; inline-size: 44px; block-size: 44px; min-height: 44px; padding: 0;
+  border: 0; border-radius: 12px; background: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 18%);
+}
+.composer-wrap .btn-primary:is(:hover, :focus-visible):not(:disabled) { background: var(--accent-hover); }
+.composer-wrap .btn-primary:disabled { opacity: .45; box-shadow: none; }
+.composer-wrap .btn-primary .icon { inline-size: 20px; block-size: 20px; }
+/* 강조색을 빼는 자리: 목록·스레드·호명·작성 도구·공간 보기는 중립 */
+#rooms-drawer-toggle { color: var(--text); }
+.thread-trigger { color: var(--muted); }
+.thread-trigger:is(:hover, :focus-visible) { background: var(--surface-subtle); color: var(--text); }
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt),
+.room-space-main-action {
+  background: var(--surface); color: var(--text); border: 1px solid var(--line); font-weight: 600;
+}
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt):is(:hover, :focus-visible),
+.room-space-main-action:is(:hover, :focus-visible) { background: var(--surface-subtle); }
+.room-brand .icon { color: inherit; }
+.room-nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 700; }
+
+/* ---------- 제목 글꼴(고운바탕) / 본문(Pretendard 유지) ---------- */
+.settings-card h2, .room-tools h2, .flow-card h1, .settings-pane .pane-title,
+.rooms-pane .pane-title, .chat-pane .pane-title {
+  font-family: "Gowun Batang", serif; font-weight: 700; letter-spacing: 0;
+}
+
+/* ---------- 메시지 머리줄: ⋯는 오른쪽 작은 단추, 누르는 영역 44px ---------- */
+.msg-meta { flex-wrap: nowrap; min-width: 0; }
+.msg-meta .sender-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-actions { margin-inline-start: auto; flex: none; }
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn) {
+  position: relative; inline-size: 28px; block-size: 28px; min-width: 28px; min-height: 28px;
+  padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted);
+}
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn)::after {
+  content: ""; position: absolute; inset: -8px; /* 28 + 16 = 44px 누르는 영역 */
+}
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn):is(:hover, :focus-visible) {
+  background: var(--surface-subtle); color: var(--text);
+}
+.msg-thread-row .thread-trigger { position: relative; min-height: 32px; }
+.msg-thread-row .thread-trigger::after { content: ""; position: absolute; inset: -6px 0; }
+
+/* ---------- 아래 링크 5개: 얇은 한 줄 바, 글자 유지, 44px 터치 ---------- */
+.room-utility { padding: 0 .25rem; gap: 0; }
+.room-utility :is(a, button) {
+  min-height: 44px; padding: .35rem .5rem; font-size: .82rem; font-weight: 600;
+  white-space: nowrap; border-radius: 8px;
+}
+
+/* ---------- 방 목록·비서: 사각 방 / 원형 비서, 44px 줄 ---------- */
+.room-workspace .rooms-pane .room-card,
+.room-workspace .assistant-shortcut,
+.room-workspace .side-fold { min-height: 44px; }
+.room-workspace .rooms-pane .room-card { border-radius: 10px; }
+.room-workspace .assistant-nav .assistant-shortcut::before { border-radius: 50%; }
+.member-row { min-height: 44px; }
+
+/* ---------- 방 도구·설정·공간 만들기: 같은 간격·테두리·위계 ---------- */
+.room-tools > .btn, .settings-pane .btn, .flow-card .btn { min-height: 44px; }
+.settings-card, .flow-card {
+  border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: none;
+}
+.settings-card { padding: var(--sp-4); }
+.settings-card h2 { font-size: 1.06rem; margin-block: 0 var(--sp-3); }
+.flow-card h1 { font-size: 1.5rem; }
+.input, select.input, textarea.input { min-height: 44px; font-size: 16px; }
+.settings-toc-item { position: relative; min-height: 36px; }
+.settings-toc-item::after { content: ""; position: absolute; inset: -4px 0; }
+.room-tools { gap: var(--sp-2); }
+.room-tools > .btn { justify-content: flex-start; border-color: var(--line); background: var(--surface); color: var(--text); }
+.room-tools > .btn-primary { justify-content: center; background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
+
+/* ---------- 휴대폰: 위 3겹 압축 + 입력줄 압축 (대화 칸 65% 이상) ---------- */
+@media (max-width: 960px) {
+  .room-workspace .workspace-bottom { padding: 0 .5rem; gap: .25rem; }
+  .workspace-bottom .room-brand { font-size: .95rem; }
+  .workspace-bottom .room-nav-item {
+    min-height: 44px; padding-inline: .55rem; border: 0; border-radius: 10px; font-size: .85rem;
+  }
+  :is(.chat-pane, .guest-shell) > .pane-topbar {
+    min-height: 0; padding: 1px .5rem; gap: .4rem; border-bottom: 1px solid var(--line);
+  }
+  .chat-header-left { gap: .45rem; min-width: 0; }
+  #rooms-drawer-toggle {
+    flex: none; min-height: 44px; padding-inline: .6rem;
+    border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-weight: 600;
+  }
+  .chat-pane .pane-title { font-size: 1.12rem; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-stack .title-sub {
+    font-size: .72rem; line-height: 1.2; color: var(--muted);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-header-right { gap: .35rem; flex: none; }
+  .chat-header-right .btn { min-height: 44px; padding-inline: .55rem; font-size: .85rem; border-color: var(--line); }
+  /* 신뢰 안내: 줄이되 없애지 않는다. 닫기 유지(누르는 영역 44px). */
+  .trust-strip {
+    padding: .3rem .6rem; gap: .4rem; font-size: .75rem; line-height: 1.35;
+    background: var(--surface-subtle); color: var(--text); border-bottom: 0;
+  }
+  .trust-strip-close { position: relative; inline-size: 26px; block-size: 26px; }
+  .trust-strip-close::after { content: ""; position: absolute; inset: -9px; }
+  .chat-columns .messages-scroll { padding-inline: .6rem; }
+  /* 입력줄: 도구 줄 오른쪽 빈자리에 수신 안내를 얹어 한 줄을 아낀다 */
+  .composer-wrap {
+    position: relative; gap: .2rem;
+    padding: .3rem .5rem max(.3rem, env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+  }
+  .composer-tools-sorted :is(.composer-mention, summary.quick-prompt) {
+    position: relative; min-height: 36px; padding-inline: .6rem; font-size: .85rem; border-radius: 10px;
+  }
+  .composer-tools-sorted :is(.composer-mention, summary.quick-prompt)::after {
+    content: ""; position: absolute; inset: -4px 0;
+  }
+  .composer-notes {
+    position: absolute; top: .55rem; inset-inline-end: .6rem; max-width: 44%;
+    text-align: end; font-size: .72rem; line-height: 1.3; color: var(--muted);
+  }
+  .composer-row { min-height: 46px; padding: .1rem; border: 1px solid var(--line-strong); border-radius: 14px; }
+  .composer-row:focus-within { border-color: var(--accent); }
+  .composer-input { font-size: 16px; line-height: 1.4; padding: .45rem .5rem; }
+  .composer-row .chat-document-button { position: relative; inline-size: 40px; block-size: 40px; min-height: 40px; border: 0; background: transparent; color: var(--muted); }
+  .composer-row .chat-document-button::after { content: ""; position: absolute; inset: -2px; }
+  .settings-pane .pane-topbar { padding: 1px .5rem; min-height: 0; }
+  .settings-pane .pane-topbar .btn { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  /* 터치 기기에서도 압축 높이를 유지하되 누르는 영역은 의사요소로 44px 확보 */
+  .composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { min-height: 36px; }
+  .messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn) {
+    min-width: 28px; min-height: 28px;
+  }
+  .trust-strip-close { inline-size: 26px; block-size: 26px; margin-block: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+
+/* ================= 20261220 우편함 화면 개편 2차 =================
+   목표: 휴대폰 방 화면 위쪽을 한 줄로 합치고(전체 메뉴는 메뉴 단추 뒤로),
+   안내문은 처음만 펼치고 그 뒤 한 줄로 접으며, 누르는 곳 44px·글자 12px 이상.
+   이름·색·로고 변경 전체 목록: 루트 BRANDING.md 참조. */
+
+/* ---------- 누르는 곳 44px (보이는 크기 기준) ---------- */
+:is(.room-workspace, .guest-shell, .public-page, .sheet-panel, .chat-room-search) .btn { min-height: 44px; }
+:is(.room-workspace, .guest-shell, .public-page, .sheet-panel, .chat-room-search) .icon-btn {
+  min-inline-size: 44px; min-block-size: 44px;
+}
+.sheet-header .icon-btn, .pane-topbar .icon-btn, .side-strip .icon-btn { min-width: 44px; min-height: 44px; }
+.room-workspace .rooms-pane .side-head > .btn,
+.room-workspace .rooms-pane .room-group-toggle { min-height: 44px; }
+.room-workspace .assistant-nav > .side-fold { min-height: 44px; }
+.members-toolbar :is(.btn, .select, select) { min-height: 44px; }
+.settings-toc-item { min-height: 44px; }
+.settings-toc-item::after { content: none; }
+.room-tools .btn { min-height: 44px; }
+.composer-extra-panel .quick-prompt { min-height: 44px; }
+.chat-search-result { min-height: 44px; }
+.guest-shell .mini-action-btn { min-height: 44px; margin-block: -6px; }
+.check-row { min-height: 44px; }
+.public-header-icon { inline-size: 44px; block-size: 44px; min-height: 44px; }
+.theme-menu-item { min-height: 44px; }
+.hero-card details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.public-footer .link-nav { min-height: 44px; display: inline-flex; align-items: center; }
+.ar-support a { font-size: clamp(12px, 3.2vw, 14px); min-height: 44px; }
+
+/* ---------- 글자 12px 이상 ---------- */
+.title-stack .title-sub, .trust-strip, .composer-notes, .shared-hint,
+.thread-posts time, .thread-posts small, .assistant-nav small,
+.pane-topbar .room-space-entry > .chip, .chat-message-number, .msg-meta time {
+  font-size: var(--fs-12);
+}
+.room-utility :is(a, button) { font-size: 12px; }
+
+/* ---------- 메시지 머리줄: 이름·배지 한 줄 (F1) ---------- */
+.msg-meta > .chip, .msg-meta .participant-notes .chip { flex: none; white-space: nowrap; }
+.msg-meta .sender-name { min-width: 3.5em; }
+.msg-meta .participant-notes { flex: none; white-space: nowrap; }
+.msg-actions { gap: 6px; }
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn) {
+  inline-size: 44px; block-size: 44px; min-width: 44px; min-height: 44px; margin-block: -8px;
+}
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-reply-btn)::after { content: none; }
+.msg-bubble-row > .msg-reply-btn {
+  inline-size: 44px; block-size: 44px; min-width: 44px; min-height: 44px; margin-block: -6px;
+}
+.msg-actions .thread-trigger { min-height: 44px; margin-block: -8px; padding-inline: .45rem; }
+@media (max-width: 560px) {
+  /* 좁은 폭에서는 번호·스레드 글자를 머리줄에서 빼 이름 자리를 지킨다.
+     스레드는 ⋯ 메뉴와 답글 줄에서 그대로 열 수 있다. */
+  .msg-actions :is(.chat-message-number, .thread-trigger) { display: none; }
+  .msg-meta .participant-notes { display: none; }
+}
+
+/* ---------- 신뢰 안내: 처음만 펼침, 그 뒤 한 줄 접힘 ---------- */
+.trust-strip { font-size: var(--fs-12); line-height: 1.4; }
+.trust-strip-label { flex: none; font-weight: 650; }
+.trust-strip > span:not(.chip):not(.trust-strip-label) { flex: 1 1 auto; min-width: 0; }
+.trust-strip-toggle {
+  flex: none; min-height: 44px; margin-block: -8px; padding-inline: .55rem;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text); font-size: var(--fs-12); font-weight: 650; cursor: pointer;
+}
+.trust-strip.is-collapsed { padding-block: .3rem; align-items: center; }
+.trust-strip-close { position: relative; }
+.trust-strip-close::after { content: ""; position: absolute; inset: -9px; }
+
+/* ---------- 입력 도구와 입력칸을 한 덩어리로 ---------- */
+.composer-wrap {
+  margin: .25rem .4rem calc(.25rem + env(safe-area-inset-bottom, 0px));
+  padding: .3rem .4rem .35rem; gap: 0;
+  border: 1px solid var(--line-strong); border-radius: 16px;
+  background: var(--surface);
+}
+.composer-wrap:focus-within { border-color: var(--accent); }
+.composer-tools-sorted { padding-inline: .1rem; }
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { min-height: 44px; margin-block: -4px; }
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt)::after { content: none; }
+.composer-row { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: .3rem .1rem 0; }
+.composer-row:focus-within { border-color: var(--line); }
+.composer-row .composer-input { min-height: 44px; }
+.composer-row :is(.chat-document-button, .composer-add-image) {
+  inline-size: 44px; block-size: 44px; min-width: 44px; min-height: 44px;
+}
+.composer-row .chat-document-button::after { content: none; }
+@media (max-width: 960px) {
+  #composer-shortcut-hint { display: none; }
+  .composer-notes { top: .85rem; max-width: 42%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .composer-notes .shared-hint { white-space: nowrap; }
+}
+
+/* ---------- 휴대폰: 위 한 줄 + 전체 메뉴 단추 ---------- */
+.workspace-menu { position: relative; flex: none; }
+.workspace-menu-toggle { min-inline-size: 44px; min-block-size: 44px; padding-inline: .5rem; }
+@media (max-width: 960px) {
+  .room-workspace { grid-template-rows: minmax(0, 1fr) auto; }
+  .room-workspace > :is(.chat-pane, .settings-pane) { grid-area: 1 / 1; }
+  .room-workspace > .rooms-pane { grid-area: 1 / 1; }
+  .room-utility { grid-area: 2 / 1 / 3 / -1; }
+  .workspace-rail { display: none; }
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding: .2rem .5rem; }
+  .chat-pane .pane-title { font-size: 1.08rem; }
+  .workspace-menu .workspace-bottom {
+    position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 70;
+    display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+    min-width: 190px; padding: .5rem;
+    border: 1px solid var(--line-strong); border-radius: 14px;
+    background: var(--surface); box-shadow: var(--shadow-float);
+  }
+  .workspace-menu .workspace-bottom[hidden] { display: none; }
+  .workspace-menu .workspace-bottom .room-brand { margin: 0; padding: .3rem .55rem; font-size: .95rem; }
+  .workspace-menu .workspace-bottom .room-nav-item {
+    justify-content: flex-start; min-height: 44px; padding-inline: .55rem;
+    border-radius: 10px; font-size: .92rem; text-align: start;
+  }
+  /* 글을 쓰는 동안만 아래 링크 줄이 자리를 비운다 */
+  body:has(.composer-input:focus) .room-utility { display: none; }
+  .composer-wrap { margin-inline: .4rem; }
+}
+@media (min-width: 961px) {
+  .workspace-menu { display: none; }
+}
+
+/* ---------- 홈·방 목록·설정 같은 모양 ---------- */
+.public-page .hero-card, .public-page .flow-card {
+  border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: none;
+}
+.public-page .hero-lead { font-family: "Gowun Batang", serif; font-weight: 700; letter-spacing: 0; }
+.public-page .brand-lockup { min-height: 44px; }
+.settings-pane .pane-topbar, .rooms-pane .pane-topbar { min-height: 52px; }
+.rooms-pane .pane-title, .settings-pane .pane-title { font-family: "Gowun Batang", serif; }
+
+/* 2차 높이 조정: 대화 칸 72% 확보 */
+.skip-link { min-height: 44px; }
+.msg-thread-row .thread-trigger { min-height: 44px; margin-block: -6px; }
+.msg-thread-row .thread-trigger::after { content: none; }
+.workspace-rail .room-nav-item { min-height: 44px; }
+.trust-strip.is-collapsed { padding-block: 2px; }
+.trust-strip-toggle { margin-block: -10px; }
+.composer-wrap {
+  margin-block: 2px; padding: 4px .4rem 5px;
+}
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { margin-block: -6px; }
+.composer-row { padding-top: 2px; }
+.room-utility { padding-block: 0; }
+@media (max-width: 960px) {
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding-block: 2px; }
+  .chat-header-right .btn { padding-inline: .45rem; }
+  .workspace-menu-toggle { padding-inline: .4rem; }
+}
+@media (max-width: 560px) {
+  /* 긴 이름이면 동작 단추만 다음 줄로 넘겨 이름·배지가 잘리거나 꺾이지 않게 한다 */
+  .msg-meta { flex-wrap: wrap; row-gap: 0; }
+  .msg-meta .sender-name { flex: 0 1 auto; }
+}
+.trust-strip-toggle { border: 0; background: transparent; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.seg-btn { min-height: 44px; }
+select.select, .settings-pane select { min-height: 44px; }
+.room-tools > .icon-btn.mobile-only { min-height: 44px; }
+.settings-card > a:not(.btn), .hero-card details a, .flow-card > a:not(.btn) {
+  display: inline-flex; align-items: center; min-height: 44px;
+}
+/* 강조색은 현재 방·포커스·보내기에만: 그 밖의 기본 단추는 글자색 채움의 중립 위계로 */
+.btn-primary:not(.composer-wrap .btn-primary) {
+  background: var(--text); color: var(--bg); border-color: transparent; font-weight: 700;
+}
+.btn-primary:not(.composer-wrap .btn-primary):is(:hover, :focus-visible):not(:disabled) {
+  background: var(--text); color: var(--bg); filter: brightness(1.12);
+}
+.room-tools > .btn-primary { background: var(--text); color: var(--bg); }
+.banner-accent { background: var(--surface-subtle); color: var(--text); border: 1px solid var(--line); }
+.settings-card > a:not(.btn), .hero-card details a { color: var(--text); }
+.composer-wrap .composer-input { font-size: 16px; }
+
+/* ================= 20261220 우편함 화면 개편 3차 =================
+   F14 보내기 자리 고정, F15 휴대폰 위쪽 줄, F16 글 한 개 높이, F17 열쇠 저장 확인,
+   F18 안내문 위치, F19 한 겹만, 남은 F2·F11·F12. 동작·API·열쇠 저장은 바꾸지 않는다. */
+
+/* ---------- F14: 아래 링크 줄은 늘 같은 자리에, 보내기는 글 있을 때 또렷하게 ---------- */
+.room-utility { display: flex; }
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  body:has(.composer-input:focus) .room-utility { display: flex; }
+}
+.composer-wrap .btn-primary:not(:disabled) {
+  background: var(--accent); color: var(--accent-ink); opacity: 1;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 22%);
+}
+.composer-wrap .btn-primary:disabled { background: var(--surface-subtle); color: var(--muted); opacity: .65; box-shadow: none; }
+.composer-wrap .btn-primary .icon { inline-size: 22px; block-size: 22px; }
+
+/* ---------- F15: 휴대폰 위쪽 줄은 뒤로·방 이름·메뉴 단추 하나만 ---------- */
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding: .25rem .5rem; gap: .5rem; flex-wrap: nowrap; }
+  .chat-header-left { flex: 1 1 auto; min-width: 0; gap: .4rem; }
+  #rooms-drawer-toggle { flex: none; min-height: 44px; padding-inline: .45rem; }
+  .title-stack { flex: 1 1 auto; min-width: 0; }
+  :is(.chat-pane, .guest-shell) .pane-title {
+    font-size: 1.05rem; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .title-stack .title-sub {
+    font-size: 12px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chat-header-right { flex: none; }
+  .workspace-menu { display: block; }
+  .workspace-menu-toggle { min-height: 44px; padding-inline: .65rem; font-weight: 650; }
+  /* 메뉴 한 곳: 공간 보기(맨 위) → 방 도구 항목 → 설정 → 안내 → 대화 */
+  .workspace-menu .workspace-bottom {
+    position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 80;
+    display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+    inline-size: min(300px, calc(100vw - 16px)); max-height: calc(100dvh - 76px); overflow-y: auto;
+    min-width: 0; padding: .5rem;
+    border: 1px solid var(--line-strong); border-radius: 14px;
+    background: var(--surface); box-shadow: var(--shadow-float);
+  }
+  .workspace-menu .workspace-bottom[hidden] { display: none; }
+  .menu-space-slot .room-space-entry { display: block; padding: 0; }
+  .menu-space-slot .room-space-main-action {
+    inline-size: 100%; min-height: 48px; justify-content: center;
+    border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface); color: var(--text);
+    font-size: .95rem; font-weight: 600;
+  }
+  .menu-space-slot .room-space-main-action:is(:hover, :focus-visible) { background: var(--surface-subtle); color: var(--text); }
+  .menu-tools-slot { display: flex; flex-direction: column; gap: 2px; }
+  .menu-tools-slot .room-tools {
+    position: static; display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+    padding: 0; background: transparent; border: 0; overflow: visible;
+  }
+  .menu-tools-slot .room-tools > header { display: none; }
+  .menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn) {
+    inline-size: 100%; min-height: 44px; justify-content: flex-start; gap: .55rem;
+    padding-inline: .7rem; border: 0; border-radius: 10px;
+    background: transparent; color: var(--text); font-size: .95rem; font-weight: 600; text-align: start;
+  }
+  .menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger):is(:hover, :focus-visible) { background: var(--surface-subtle); }
+  .menu-tools-slot .btn-primary { background: var(--surface-subtle); color: var(--text); }
+  .menu-tools-slot .room-tools > span { display: block; }
+  .menu-tools-slot .whats-new-trigger::before { content: none; }
+  .menu-tools-slot .whats-new-label { display: inline; }
+  .menu-tools-slot .guest-chat-settings::before { content: "채팅 설정"; order: 1; }
+  .menu-tools-slot .guest-participants-btn .btn-label { display: inline; }
+  .menu-tools-slot .check-row { min-height: 44px; padding-inline: .7rem; }
+  .workspace-menu .workspace-bottom .room-nav-item {
+    justify-content: flex-start; min-height: 44px; padding-inline: .7rem;
+    border-radius: 10px; font-size: .95rem; text-align: start;
+  }
+  .workspace-menu .workspace-bottom .room-brand {
+    margin: .35rem 0 0; padding: .45rem .7rem 0; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: .85rem;
+  }
+}
+.guest-participants-btn .btn-label { display: none; }
+
+/* ---------- F16: 글 한 개 높이 줄이기 ---------- */
+.messages-scroll .msg-row { gap: .4rem; margin-top: 6px; }
+.messages-scroll .msg-row.is-grouped { margin-top: 2px; }
+.messages-scroll .msg-meta {
+  flex-wrap: nowrap; align-items: center; min-height: 22px;
+  margin: 0 .25rem 1px; line-height: 1.3;
+}
+.msg-meta .sender-name { min-width: 0; }
+.msg-meta .participant-notes { display: none; }
+/* 이름 줄에는 이름·배지·시각·⋯만(PC 휴지통은 마우스 올릴 때). 번호·스레드는 ⋯ 메뉴와 답글 줄에서 연다. */
+.messages-scroll .msg-actions :is(.chat-message-number, .thread-trigger) { display: none; }
+.messages-scroll .msg-actions { gap: 2px; }
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-delete-btn) {
+  inline-size: 44px; block-size: 44px; min-width: 44px; min-height: 44px; margin-block: -11px;
+}
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* 휴지통은 휴대폰에서 ⋯ 안으로 */
+  .messages-scroll .msg-delete-btn { display: none; }
+}
+.chat-pane .msg-bubble, .guest-shell .msg-bubble { padding: 6px 10px; font-size: var(--chat-font-size, 15px); }
+:root[data-chat-skin="arsen"] #messages-scroll-box .msg-bubble { padding: 6px 10px; }
+.msg-body { font-size: inherit; }
+.thread-posts p { font-size: 15px; line-height: 1.55; }
+/* 답장은 말풍선 옆에, 줄을 따로 쓰지 않는다 */
+.msg-bubble-row { align-items: center; gap: 2px; }
+.msg-bubble-row > .msg-reply-btn {
+  inline-size: 44px; block-size: 44px; min-width: 44px; min-height: 44px; margin-block: -6px; flex: none;
+}
+@media (pointer: coarse) {
+  .messages-scroll .msg-bubble-row > .msg-reply-btn { position: static; opacity: 1; pointer-events: auto; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .messages-scroll .msg-bubble-row > .msg-reply-btn { opacity: 0; }
+  .messages-scroll .msg-row:is(:hover, :focus-within, .show-actions) .msg-bubble-row > .msg-reply-btn { opacity: 1; }
+}
+/* 같은 사람이 이어 쓴 글은 이름 줄을 반복하지 않는다(⋯는 올리거나 초점·눌렀을 때만 겹쳐 보인다) */
+.chat-columns .msg-row.is-grouped .msg-meta {
+  position: absolute; top: -2px; inset-inline-end: 0; z-index: 2; margin: 0;
+  border-radius: var(--radius-pill); background: var(--surface);
+  opacity: 0; pointer-events: none;
+}
+.chat-columns .msg-row.is-grouped:is(:hover, :focus-within, .show-actions) .msg-meta {
+  opacity: 1; pointer-events: auto; box-shadow: var(--shadow);
+}
+.chat-columns .is-grouped .msg-meta > time {
+  position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden;
+}
+.msg-thread-row { margin-top: 0; }
+.msg-thread-row .thread-trigger { min-height: 44px; margin-block: -9px; font-size: 13px; }
+.date-divider { margin: .6rem 0 .2rem; }
+
+/* ---------- 안내 띠: 펼치기 단추가 띠 밖으로 나가지 않게 ---------- */
+.trust-strip { align-items: center; padding: .35rem .6rem; gap: .5rem; }
+.trust-strip.is-collapsed { padding-block: 0; min-height: 44px; }
+.trust-strip-toggle {
+  margin-block: 0; min-height: 44px; padding-inline: .7rem;
+  border: 1px solid var(--line); border-radius: var(--radius-pill);
+  background: var(--surface); color: var(--text); text-decoration: none;
+}
+
+/* ---------- 입력 상자: 도구 단추가 테두리와 겹치지 않게 안쪽 여백 ---------- */
+.composer-wrap { margin: .35rem .5rem calc(.35rem + env(safe-area-inset-bottom, 0px)); padding: .5rem .6rem .55rem; gap: .35rem; }
+.composer-tools-sorted { padding-inline: 0; gap: .4rem; }
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { min-height: 44px; margin-block: 0; }
+.composer-row { padding: 2px; gap: 2px; }
+@media (max-width: 960px) {
+  .composer-notes { top: 1.05rem; inset-inline-end: .75rem; }
+}
+
+/* ---------- F17: 열쇠 저장 단계 아래 단추가 늘 보이게 ---------- */
+.save-key-nav {
+  position: sticky; bottom: 0; z-index: 2; gap: .5rem;
+  padding: .6rem 0 .15rem; border-top: 1px solid var(--line); background: var(--surface);
+}
+.save-key-nav .btn { flex: 1 1 0; min-height: 48px; }
+.save-key-nav .btn-primary { flex: 1.4 1 0; }
+.save-key-skip-confirm { flex-direction: column; align-items: stretch; gap: .6rem; }
+.save-key-skip-confirm .action-row .btn { flex: 1 1 0; min-height: 44px; }
+.save-key-card .recovery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; }
+.save-key-card .recovery-item { min-height: 40px; padding: .4rem .5rem; word-break: break-all; }
+
+/* ---------- 첫 화면: 만들기 첫째, 열쇠 둘째, 계정 로그인은 작게 아래 ---------- */
+.hero-sub { font-size: 15px; line-height: 1.55; }
+.hero-actions .hero-create-btn {
+  min-height: 56px; border-color: transparent; border-radius: 12px;
+  background: var(--accent); color: var(--accent-ink); font-size: 1.05rem; font-weight: 700;
+}
+.hero-actions .hero-create-btn:is(:hover, :focus-visible) { background: var(--accent-hover); color: var(--accent-ink); }
+.hero-actions .hero-open-btn {
+  min-height: 52px; border: 1px solid var(--line-strong); border-radius: 12px;
+  background: var(--surface); color: var(--text); font-size: 1rem; font-weight: 650;
+}
+.hero-account { margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); gap: .45rem; }
+.hero-account .hero-or { font-size: 12px; }
+.hero-actions .hero-login-btn { min-height: 44px; font-size: .92rem; font-weight: 600; }
+.hero-retention { margin-top: .35rem; color: var(--muted); font-size: 12px; text-align: center; }
+.hero-guide-link { justify-self: start; min-height: 44px; }
+.hero-privacy > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; }
+@media (min-width: 860px) {
+  .public-page .hero-card {
+    grid-template-areas:
+      "mascot art"
+      "lead art"
+      "sub art"
+      "actions art"
+      "guide art"
+      "privacy art"
+      "steps steps";
+  }
+  .hero-sub { grid-area: sub; }
+  .hero-guide-link { grid-area: guide; }
+  .hero-privacy { grid-area: privacy; }
+}
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* 방 도구 목록이 메뉴 안에 있어도 대화·입력 상자는 그대로 보인다(F15·F19) */
+  .chat-pane:has(.menu-tools-slot .room-tools) > .composer-wrap,
+  .guest-shell:has(.menu-tools-slot .room-tools) > .composer-wrap { display: flex; }
+  .chat-pane:has(.menu-tools-slot .room-tools) > .room-space-entry { display: flex; }
+}
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* 방 도구 단추는 메뉴 안 항목으로 대신하므로 위쪽 줄에서는 숨긴다 */
+  .chat-header-right > .room-tools-toggle { display: none; }
+  .workspace-menu .menu-space-slot .room-space-main-action {
+    background: var(--surface); color: var(--text); border: 1px solid var(--line-strong);
+  }
+  .workspace-menu .menu-space-slot .room-space-main-action:is(:hover, :focus-visible) {
+    background: var(--surface-subtle); color: var(--text);
+  }
+  .workspace-menu .menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn) {
+    border: 0; background: transparent;
+  }
+  .workspace-menu .menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger):is(:hover, :focus-visible) {
+    background: var(--surface-subtle);
+  }
+  .workspace-menu .menu-tools-slot .btn-primary { background: var(--surface-subtle); }
+  .workspace-menu .menu-tools-slot .btn-label { display: inline; }
+  .workspace-menu .menu-tools-slot .room-tools > .whats-new-trigger.mobile-only::before { content: none; }
+}
+.hero-actions .btn.hero-create-btn { background: var(--accent); color: var(--accent-ink); }
+.hero-actions .btn.hero-create-btn:is(:hover, :focus-visible) { background: var(--accent-hover); color: var(--accent-ink); }
+
+/* ================= 20261220 우편함 화면 개편 4차 =================
+   F20 메뉴 정렬, F21 긴 비서 이름, F22 대화 칸 68%, F23 누르는 크기 44px,
+   F24 스레드 답장 표시 자리 나누기, 복구 코드 복사 알림 자리 확보.
+   새 기능·새 배치는 넣지 않는다. 동작·API·열쇠 저장은 바꾸지 않는다. */
+
+/* ---------- F21: 이름이 먼저 다 보이게, 넘치면 두 줄로(자르지 않음) ---------- */
+.messages-scroll .msg-meta { align-items: flex-start; }
+.msg-meta .sender-name {
+  flex: 0 1 auto; min-width: 0;
+  white-space: normal; overflow: visible; text-overflow: clip;
+  overflow-wrap: break-word; line-height: 1.3;
+}
+.msg-meta > .chip, .msg-meta > time { flex: none; }
+
+/* ---------- F23: 스레드 답장 취소·방 설정 펼침 44px ---------- */
+.reply-bar .mini-action-btn {
+  min-width: 44px; min-height: 44px; margin-block: -6px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sheet-panel details.field > summary {
+  display: flex; align-items: center; min-height: 44px; cursor: pointer;
+}
+
+/* ---------- 복구 코드: 복사 알림 자리를 미리 비워 다음 단계 단추가 밀리지 않게 ---------- */
+.save-key-card .copy-feedback { min-height: 3.2em; margin: 0; } /* 성공 1줄·실패 2줄 모두 자리 확보 */
+
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* ---------- F20: 메뉴 글자 시작 위치 통일, 초대 배경 제거 ---------- */
+  .workspace-menu .workspace-bottom :is(.menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn), .room-nav-item) {
+    gap: .55rem;
+  }
+  .workspace-menu .workspace-bottom :is(.menu-tools-slot :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn), .room-nav-item) > .icon {
+    inline-size: 20px; block-size: 20px; flex: none;
+  }
+  .workspace-menu .menu-tools-slot .btn-primary { background: transparent; }
+  .workspace-menu .menu-tools-slot .btn-primary:is(:hover, :focus-visible) { background: var(--surface-subtle); }
+  .workspace-menu .menu-tools-slot .check-row { gap: .55rem; }
+  .workspace-menu .menu-tools-slot .check-row input[type="checkbox"] { inline-size: 20px; block-size: 20px; flex: none; }
+  /* 채팅 설정은 글자가 ::before라 아이콘 자리만 같은 너비로 맞춘다 */
+  .workspace-menu .menu-tools-slot .guest-chat-settings > .icon { inline-size: 20px; block-size: 20px; }
+
+  /* ---------- F22: 대화 칸 넓히기(위아래 여백·도구 줄 실효 높이 축소, 44px 유지) ---------- */
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding-block: 0; }
+  .composer-wrap { margin-block: 2px calc(2px + env(safe-area-inset-bottom, 0px)); }
+  .composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { margin-block: -6px; }
+
+  /* ---------- F24: 답장 중 표시와 "참가자 모두에게 보냅니다" 자리 나누기(없애지 않음) ---------- */
+  .composer-wrap:has(> form > .reply-bar:not([hidden])) .composer-notes,
+  .composer-wrap:has(.reply-bar:not([hidden])) .composer-notes {
+    top: calc(1.05rem + 42px);
+  }
+  .reply-bar > span {
+    min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+}
+
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* F20 보정: 방 도구 안 항목의 옛 padding·gap·초대 배경 규칙보다 메뉴 정렬을 우선한다 */
+  .workspace-menu .workspace-bottom .menu-tools-slot #room-tools > :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn),
+  .workspace-menu .workspace-bottom .menu-tools-slot .room-tools > :is(.btn, .icon-btn, .chat-search-trigger, .guest-participants-btn) {
+    padding-inline: .7rem; gap: .55rem;
+  }
+  .workspace-menu .workspace-bottom .menu-tools-slot :is(.btn-label, .whats-new-label) { margin: 0; }
+  .workspace-menu .workspace-bottom .menu-tools-slot #room-tools > .btn-primary,
+  .room-workspace .workspace-menu .menu-tools-slot #room-tools > .btn-primary {
+    background: transparent; color: var(--text); border-color: transparent;
+  }
+  .workspace-menu .workspace-bottom .menu-tools-slot #room-tools > .btn-primary:is(:hover, :focus-visible) {
+    background: var(--surface-subtle);
+  }
+}
+
+/* F21 보정: 참가자 목록·비서 바로가기에서도 긴 이름은 자르지 않고 두 줄로 */
+.compact-members .member-row-title { flex-wrap: wrap; }
+.compact-members .member-row-title > span:first-child {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+.room-workspace .assistant-shortcut-name {
+  white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word;
+}
+
+/* ================= 20261220 우편함 화면 개편 5차 =================
+   F27~F34·F2·F11·F3·F4 중 화면 쪽. 새 기능·새 배치는 넣지 않는다. */
+
+/* ---------- F30: 긴 비서 이름은 낱말 사이에서만 접는다(담/당 금지) ---------- */
+.msg-meta .sender-name {
+  word-break: keep-all;
+  overflow-wrap: break-word; /* 띄어쓰기 없이 한 줄을 넘는 이름만 예외로 끊는다 */
+}
+.member-row-title > span:first-child,
+.room-workspace .assistant-shortcut-name {
+  word-break: keep-all;
+  white-space: normal; overflow: visible; text-overflow: clip;
+}
+
+/* ---------- F2: 누르는 자리 44px (그림 크기는 그대로) ---------- */
+.check-row input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  inline-size: 44px; block-size: 44px; margin-inline: -11px; flex: none;
+  display: grid; place-content: center;
+  background: transparent; border: 0; cursor: pointer;
+}
+.check-row input[type="checkbox"]::before {
+  content: ""; grid-area: 1 / 1;
+  inline-size: 22px; block-size: 22px;
+  border: 2px solid var(--line-strong); border-radius: 6px; background: var(--surface);
+}
+.check-row input[type="checkbox"]:checked::before {
+  background: var(--accent); border-color: var(--accent);
+}
+.check-row input[type="checkbox"]:checked::after {
+  content: "✓"; grid-area: 1 / 1; place-self: center;
+  color: var(--accent-ink); font-weight: 700; line-height: 1;
+}
+.check-row input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 10px;
+}
+.workspace-menu .menu-tools-slot .check-row input[type="checkbox"] {
+  inline-size: 44px; block-size: 44px;
+}
+.field-hint a[href="/help.html#privacy"] {
+  display: inline-flex; align-items: center;
+  min-height: 44px; padding-inline: .25rem; margin-block: -13px; vertical-align: middle;
+}
+
+/* ---------- F11: 읽어야 하는 안내·링크·시각 12px -> 13px ---------- */
+.title-stack .title-sub, .trust-strip, .trust-strip-toggle,
+.composer-notes, .shared-hint, .thread-posts :is(time, small),
+.assistant-nav small, .msg-meta time, .msg-meta > .chip,
+.room-utility :is(a, button), .msg-reply-ref, .composer-hint,
+.member-row-sub, .side-label, .hero-or, .hero-retention {
+  font-size: 13px;
+}
+
+/* ---------- F33: 설정 탭이 360에서 잘리지 않게 두 줄로, 스위치는 강조색 ---------- */
+@media (max-width: 560px) {
+  .settings-toc { flex-wrap: wrap; overflow-x: visible; position: static; }
+  .settings-toc-item { flex: 1 1 auto; }
+}
+.assistant-auto-option input:checked + .assistant-auto-track {
+  color: var(--accent-ink); background: var(--accent); border-color: var(--accent);
+}
+
+/* ---------- 답장 화살표: 360에서는 글을 눌렀을 때만 (⋯ 메뉴 답장은 그대로) ---------- */
+@media (max-width: 560px) {
+  .messages-scroll .msg-bubble-row > .msg-reply-btn { display: none; }
+  .messages-scroll .msg-row:is(.show-actions, :focus-within) .msg-bubble-row > .msg-reply-btn {
+    display: inline-flex; position: static; opacity: 1; pointer-events: auto;
+  }
+}
+
+/* ---------- 입력칸: 겹친 테두리 하나만 남긴다 (키보드 표시는 바깥 강조색 테두리) ---------- */
+.composer-row:focus-within { outline: none; }
+.composer-row .composer-input,
+.composer-row .composer-input:focus {
+  border: 0; box-shadow: none; outline: none;
+}
+.composer-wrap:focus-within { border-color: var(--accent); }
+
+/* ================= 20261220 우편함 화면 개편 6차 =================
+   F30 긴 이름 한 줄·메뉴 방 이름, F37 공지 배너와 대화 칸, 입력칸 포커스 한 겹 2px.
+   새 기능·새 배치는 넣지 않는다. 열쇠 저장 방식은 바꾸지 않는다. */
+
+/* ---------- 입력칸: 하나의 테두리가 2px로 또렷하게(겹치지 않음) ---------- */
+.composer-wrap:has(.composer-input:focus) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* ---------- F30: 메뉴 맨 위에 방 이름 전체(휴대폰에서 잘린 제목 대신) ---------- */
+.menu-room-name {
+  display: block; padding: .45rem .7rem .25rem;
+  font-weight: 700; line-height: 1.35; overflow-wrap: anywhere;
+}
+
+@media (max-width: 560px) {
+  /* ---------- F30: 이름이 먼저 한 줄, AI 배지·시각은 남는 자리/아래 줄로 ---------- */
+  .messages-scroll .msg-meta {
+    position: relative; flex-wrap: wrap; row-gap: 0;
+    padding-inline-end: 48px;
+  }
+  .messages-scroll .msg-meta .msg-actions {
+    position: absolute; top: 0; inset-inline-end: 0;
+  }
+  .messages-scroll .msg-meta .sender-name { flex: 0 1 auto; }
+
+  /* ---------- F37: 공지 배너가 있어도 대화 칸 65% 이상(안내문은 접지 않음) ----------
+     위아래 여백만 줄이고 누르는 크기는 44px 그대로 둔다(겹침으로 실효 높이만 축소). */
+  .trust-strip { padding-block: 2px; }
+  .composer-wrap {
+    margin-block: 2px calc(2px + env(safe-area-inset-bottom, 0px));
+    padding-block: 4px 5px;
+  }
+  .composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { margin-block: -8px; }
+  .room-utility :is(a, button) { margin-block: -10px 0; }
+}
+
+/* ================= 20261221 우편함 화면 개편 7차 =================
+   F41 실제 눌리는 높이 44px(겹침·음수 여백 제거), F42 낱말 끊김,
+   F30 방 이름 두 줄, F11 이름·안내 14px(글자 설정 연동), 첫 화면 위계.
+   새 기능·새 배치는 넣지 않는다. 열쇠 저장·서버 계약은 바꾸지 않는다. */
+
+/* ---------- F41: 글 머리줄이 단추 높이만큼 실제로 차지한다 ---------- */
+.messages-scroll .msg-meta { min-height: 44px; align-items: center; }
+.messages-scroll .msg-actions :is(.chat-message-menu, .msg-delete-btn) { margin-block: 0; }
+.msg-bubble-row > .msg-reply-btn { margin-block: 0; }
+.msg-thread-row .thread-trigger { margin-block: 0; }
+.chat-columns .msg-row.is-grouped .msg-meta { min-height: 44px; }
+@media (max-width: 560px) {
+  .messages-scroll .msg-meta .msg-actions { top: 50%; transform: translateY(-50%); }
+}
+
+/* ---------- F41: 입력칸 위 단추·아래 링크가 테두리·서로를 덮지 않는다 ---------- */
+.composer-tools-sorted :is(.composer-mention, summary.quick-prompt) { margin-block: 0; }
+.room-utility { padding-block: 0; }
+.room-utility :is(a, button) { margin-block: 0; }
+.guest-shell .mini-action-btn { margin-block: 0; }
+.reply-bar .mini-action-btn { margin-block: 0; }
+.field-hint a[href="/help.html#privacy"] { margin-block: 0; }
+
+/* ---------- F41 보정: 겹침을 없앤 만큼 다른 여백에서 대화 칸을 되찾는다 ---------- */
+.trust-strip { padding-block: 0; min-height: 44px; }
+.chat-pin { margin-block: 0; border-block: 0; }
+.composer-row { padding-block: 0; }
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  /* 맨 위 단추가 화면 끝에 붙지 않게 위아래 2px */
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding-block: 2px; }
+  .composer-wrap {
+    margin-block: 0 env(safe-area-inset-bottom, 0px);
+    padding-block: 0 1px; gap: 0;
+  }
+  .composer-notes { top: .65rem; }
+  .composer-wrap:has(.reply-bar:not([hidden])) .composer-notes { top: calc(.65rem + 44px); }
+}
+
+/* ---------- F42: 제목·안내·빈 방·입장·잠긴 화면은 낱말 사이에서만 접는다 ----------
+   사용자 글 본문(.msg-body 등)에는 적용하지 않는다. 긴 주소·열쇠만 예외로 끊는다. */
+:is(h1, h2, h3, h4),
+.hero-lead, .hero-sub, .hero-retention, .hero-or,
+.flow-card :is(p, li, label, summary),
+.guide-body :is(p, li, summary),
+.empty-state :is(p, li),
+.trust-strip, .banner, .field-hint, .composer-feedback,
+.sheet-panel :is(p, li, summary),
+.settings-card :is(p, li, summary),
+.hero-privacy :is(p, summary),
+.first-steps li {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.flow-card :is(code, .recovery-item),
+.guide-body code,
+.sheet-panel code {
+  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- F30: 360 제목 칸에서 긴 방 이름은 조금 줄여 두 줄까지 ----------
+   위쪽 줄 높이는 늘리지 않는다(제목 두 줄이면 부제 줄을 접어 44px 안에 둔다).
+   그래도 넘치면 말줄임하고, 전체 이름은 메뉴 맨 위(.menu-room-name)에 그대로 있다. */
+@media (max-width: 560px) {
+  :is(.chat-pane, .guest-shell) .pane-title {
+    font-size: 15px; line-height: 1.2;
+    white-space: normal; overflow: hidden; text-overflow: ellipsis;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    word-break: keep-all; overflow-wrap: break-word;
+  }
+  .title-stack { display: flex; flex-direction: column; justify-content: center; min-height: 44px; }
+  .title-stack .title-sub { line-height: 1.2; }
+  .title-stack.is-long-title .title-sub { display: none; }
+}
+
+/* ---------- F11: 이름·안내 14px, 글자 크기 설정을 키우면 함께 커진다 ---------- */
+.msg-meta .sender-name,
+.trust-strip, .trust-strip-toggle,
+.title-stack .title-sub,
+.composer-notes, .shared-hint,
+.msg-meta time, .msg-meta > .chip,
+.room-utility :is(a, button),
+.msg-reply-ref, .composer-hint,
+.member-row-sub, .side-label {
+  font-size: calc(var(--chat-font-size, 15px) - 1px);
+}
+.msg-meta .sender-name { line-height: 1.3; }
+
+/* ---------- 첫 화면: 만들기가 가장 먼저, 계정 로그인은 아래 한 묶음으로 조용하게 ---------- */
+.hero-actions .hero-create-btn { min-height: 60px; font-size: 1.12rem; }
+.hero-actions .hero-account {
+  margin-top: .8rem; padding: .7rem .7rem .6rem;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface-subtle, var(--surface));
+}
+.hero-actions .hero-account .hero-or { margin: 0 0 .45rem; font-size: 12.5px; }
+.hero-actions .hero-account .hero-login { gap: 6px; }
+.hero-actions .hero-account .hero-login-btn {
+  min-height: 44px; font-size: .9rem; font-weight: 550;
+  border-color: var(--line); box-shadow: none;
+}
+.hero-actions .hero-account .hero-login-btn.hero-login-kakao-btn,
+.hero-actions .hero-account .hero-login-btn.hero-login-kakao-btn:is(:hover, :focus-visible) {
+  background: var(--surface); border-color: var(--line-strong); color: var(--text);
+}
+.hero-actions .hero-account .hero-login-btn:is(:hover, :focus-visible) {
+  background: var(--surface); filter: none;
+}
+
+/* ---------- 7차 후속: 공지+안내 펼침에서도 대화 칸 65% 이상 (360x800 실측) ----------
+   probe 실측(수정 전): 위쪽 줄 49 + 안내 펼침 58.8(14px·줄간격 1.4·3줄) + 공지 44
+   + 대화 510.2(63.8%) + 입력 상자 93 + 아래 링크 45 = 800.
+   단추 높이 44px와 겹침·음수 여백 금지는 그대로 두고 여백·이중 테두리만 줄인다:
+   안내 줄간격 1.4→1.2(-8.4), 위쪽 줄 padding 2px→1px·아래 테두리 제거(-3, 안내 띠
+   배경이 경계를 대신한다), 입력 줄 최소 높이 46→44·위 테두리 제거(-2),
+   입력 상자 아래 padding 1px→0(-1), 아래 링크 위 테두리 제거(-1, 입력 상자
+   아래 테두리가 경계를 대신한다). 합계 약 -15.4px을 대화 칸이 가져간다. */
+@media (max-width: 960px) {
+  .trust-strip { line-height: 1.2; }
+  :is(.chat-pane, .guest-shell) > .pane-topbar { padding-block: 1px; border-bottom: 0; }
+  .composer-row { min-height: 44px; border-top: 0; }
+  .composer-wrap { padding-bottom: 0; }
+  .room-utility { border-top: 0; }
+}
+
+/* ================= 20261221 우편함 화면 개편 8차 =================
+   D1~D11·F44·F45·F11 수정. 새 기능·새 배치 없음, 열쇠 저장·서버 계약 무변경. */
+
+/* ---------- D2·F44: 아래 링크 5개 — 320·360·375·19px 모두 화면 안, 12px 이상, 44px 유지 ---------- */
+.room-utility {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0;
+  padding: 0 2px;
+}
+.room-utility :is(a, button) {
+  flex: 0 1 auto;
+  min-height: 44px;
+  padding: 0 clamp(3px, 1vw, 10px);
+  font-size: clamp(12px, 3.35vw, 14px);
+  white-space: nowrap;
+}
+:root[data-chat-font="17"] .room-utility :is(a, button),
+:root[data-chat-font="19"] .room-utility :is(a, button) {
+  font-size: clamp(12px, calc(var(--chat-font-size, 15px) - 1px), 18px);
+  padding: 0 clamp(4px, 1.2vw, 10px);
+}
+
+/* ---------- D3: 손님 방 열쇠 경고 1줄/압축 + 환영 안내(대화 칸 안) ---------- */
+.guest-shell > .guest-key-notice {
+  min-height: 44px;
+  padding: 0 .6rem;
+  gap: .4rem;
+  font-size: 12.5px;
+  line-height: 1.2;
+  word-break: keep-all;
+}
+.guest-shell > .guest-key-notice .mini-action-btn {
+  flex: none;
+  min-height: 44px;
+  padding-inline: .55rem;
+  white-space: nowrap;
+}
+.guest-shell > .trust-strip {
+  min-height: 44px;
+  padding-block: 0;
+}
+.empty-state .welcome-room-note {
+  max-width: 30rem;
+  padding: .65rem .9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-size: var(--fs-14);
+  line-height: 1.45;
+}
+
+/* ---------- D4: 320x568 겹침·메뉴 2열 깨짐, 메뉴 단추 우측 여백 ---------- */
+@media (max-width: 960px), (max-height: 500px) and (max-width: 1100px) {
+  .workspace-menu-toggle,
+  .chat-header-right .btn.workspace-menu-toggle.mobile-only {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding-inline: .75rem;
+  }
+  .workspace-menu .workspace-bottom {
+    display: flex;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    grid-template-columns: none;
+  }
+  .workspace-menu .workspace-bottom .room-nav-item {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .workspace-menu .workspace-bottom .room-nav-item:is(:hover, :focus-visible) {
+    color: var(--text);
+    background: var(--surface-subtle);
+  }
+}
+@media (max-width: 345px) {
+  .composer-notes {
+    position: static;
+    max-width: none;
+    text-align: start;
+    padding: 0 .2rem;
+    white-space: normal;
+  }
+  .composer-wrap:has(.reply-bar:not([hidden])) .composer-notes {
+    top: auto;
+  }
+}
+
+/* ---------- D5: 공지 배너 아래 첫 글 여유 간격 확보 ---------- */
+.chat-pane .messages-scroll,
+.guest-shell .messages-scroll {
+  padding-top: 6px;
+}
+.messages-scroll .msg-row:first-child {
+  margin-top: 4px;
+}
+
+/* ---------- D6: 입력창 내부 사각형 모서리 침범 제거 ---------- */
+.composer-wrap {
+  overflow: hidden;
+}
+.composer-row {
+  background: transparent;
+  border-radius: 12px;
+  padding-inline: 2px;
+}
+
+/* ---------- F45: 글 행 높이 최적화 및 시간·배지 같은 줄 유지(44px 누름 유지) ---------- */
+.messages-scroll .msg-row {
+  margin-top: 4px;
+}
+.messages-scroll .msg-meta {
+  margin-bottom: 0;
+}
+.chat-pane .msg-bubble,
+.guest-shell .msg-bubble {
+  padding: 5px 10px;
+}
+:root[data-chat-skin="arsen"] #messages-scroll-box .msg-bubble {
+  padding: 5px 10px;
+}
+@media (max-width: 560px) {
+  .messages-scroll .msg-meta {
+    flex-wrap: nowrap;
+    align-items: center;
+    column-gap: 4px;
+    min-height: 44px;
+    padding-inline-end: 46px;
+  }
+  .messages-scroll .msg-meta .sender-name {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  .messages-scroll .msg-meta > :is(.chip, time) {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
+/* ---------- F11: 공지 14px, 로그인 단추 14px (메타는 기존 calc(var(--chat-font-size) - 1px) = 14px 유지) ---------- */
+.chat-pin {
+  font-size: var(--fs-14);
+}
+.chat-pin summary {
+  line-height: 1.28;
+}
+.hero-actions .hero-account .hero-login-btn {
+  font-size: var(--fs-14);
+}

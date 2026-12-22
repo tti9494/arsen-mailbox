@@ -116,6 +116,8 @@ console.log("PASS browser enrollment and room creation");
 
 await openMembers();
 await click("참가자 넣기");
+await click("비서 추가");
+await page.click('[data-kind-option="claude"]');
 await wait("#add-member-name");
 await shot("c02-add-360-light");
 await page.fill("#add-member-name", "검증 비서");
@@ -127,7 +129,8 @@ assert.ok(guide.includes("설정된 30분 간격"));
 assert.equal(guide.includes("null"), false);
 const oldAi = /amk_[\w-]{32}/.exec(guide)?.[0];
 assert.ok(oldAi);
-await click("검증 비서 안내 닫기");
+await click("연결 확인");
+await click("완료");
 await waitSheetClosed();
 const member = (await api(path + "/participants", "GET", oldOwner)).participants.find((p) => p.name === "검증 비서");
 assert.equal(member.status, "created");
@@ -150,20 +153,20 @@ assert.equal((await api(path + "/participants", "GET", oldOwner)).participants.f
 const manualSeat = await api(path + "/participants", "POST", oldOwner, {
   name: "하크 검증 자리", kind: "assistant", ai_type: "hark",
 });
+await api(path + "/messages", "POST", oldOwner, {
+  text: "사용자가 붙여 넣은 비서 답입니다.", relayed_for: manualSeat.participant_id,
+});
 await page.evaluate(() => window.dispatchEvent(new Event("online")));
-await waitText("AI 답 옮기기");
-await click("AI 답 옮기기");
-await page.fill("#relay-answer-text", "사용자가 붙여 넣은 비서 답입니다.");
-await click("③ 선택한 AI 이름으로 올리기");
 await wait("article.msg-row .chip-relay");
 assert.equal(await page.evaluate(() => document.querySelector("article.msg-row .chip-relay").textContent), "사용자가 대신 올림");
+assert.equal(await page.evaluate(() => !!document.querySelector("#manual-relay-action")), false);
 await shot("c04-chat-360-light");
 await api(path + "/participants/" + manualSeat.participant_id + "/revoke", "POST", oldOwner);
 await openSettings();
 await click("어둡게");
 await click("돌아가기");
 await shot("c05-chat-360-dark");
-console.log("PASS browser and AI protocol read, write, rename and relay");
+console.log("PASS browser and AI protocol read, write, rename and previous relay attribution");
 
 await openMember("이름 바꾼 비서");
 await click("열쇠 재발급");
@@ -241,7 +244,8 @@ assert.equal(await page.evaluate(() => document.querySelectorAll(".recovery-item
 const newCode = await page.evaluate(() => document.querySelector(".recovery-item").lastElementChild.textContent);
 await api("/api/spaces/recover", "POST", undefined, { code: oldCode, turnstile: "XXXX.DUMMY.TOKEN.XXXX" }, 403);
 await page.goto(base);
-await click("이미 있어요 (열쇠·복구)");
+await click("공간 열쇠로 열기");
+await click("복구 코드 사용"); // 760: the first screen opens /app; recovery is one step further
 await page.fill("#recover-code-input", newCode);
 await page.click('loc=role:checkbox[name="사람 확인 (로컬 테스트)"]');
 await click("복구 코드로 새 열쇠 발급");

@@ -97,6 +97,11 @@ export function participantReadGuard(db: D1Database, id: string, now: number) {
     id, minute(now), LIMITS.read[0]);
 }
 
+export function advanceParticipantRead(db: D1Database, id: string, now: number) {
+  return db.prepare("UPDATE participants SET read_count=CASE WHEN read_minute=?2 THEN read_count+1 ELSE 1 END,read_minute=?2 WHERE id=?1")
+      .bind(id, minute(now));
+}
+
 export async function takeParticipantRead(db: D1Database, id: string, now: number, space: string | null, allocation: number, readCost: number) {
   const scope = space ? spaceLimit(db, space, now, false, readCost, STOP_TRAFFIC, allocation) : null;
   const results = await db.batch([
@@ -104,8 +109,7 @@ export async function takeParticipantRead(db: D1Database, id: string, now: numbe
     ...(scope ? [...scope.guards, ...scope.updates] : [
       budgetGuard(db, day(now), STOP_TRAFFIC, 3), addWriteEstimate(db, day(now), 3),
     ]),
-    db.prepare("UPDATE participants SET read_count=CASE WHEN read_minute=?2 THEN read_count+1 ELSE 1 END,read_minute=?2 WHERE id=?1")
-      .bind(id, minute(now)),
+    advanceParticipantRead(db, id, now),
   ]).catch(e => { throw refusal(e) ?? e; });
   if (results.at(-1)?.meta.changes !== 1) throw new Refused("forbidden");
 }

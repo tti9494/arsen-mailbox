@@ -1,0 +1,62 @@
+.whats-new-trigger {
+  position: relative;
+  flex: none;
+  gap: var(--sp-1);
+  padding-inline: var(--sp-2);
+  white-space: nowrap;
+}
+
+.pane-topbar .whats-new-trigger,
+.sheet-panel:has(.whats-new-list) .sheet-header .icon-btn,
+.whats-new-actions .btn,
+.whats-new-list .link-nav {
+  min-width: max(var(--control-h), 44px);
+  min-height: max(var(--control-h), 44px);
+}
+
+.whats-new-trigger[data-unseen="true"] .icon {
+  color: var(--accent);
+}
+
+.whats-new-trigger[data-unseen="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.whats-new-list,
+.whats-new-actions,
+.whats-new-entry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.whats-new-entry {
+  border-top: 1px solid var(--line);
+  padding-top: var(--sp-3);
+}
+
+.whats-new-entry:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+.whats-new-entry h3,
+.whats-new-entry ul {
+  margin: var(--sp-2) 0 0;
+}
+
+.whats-new-entry ul {
+  padding-inline-start: var(--sp-5);
+}
+
+@media (max-width: 768px) {
+  .whats-new-label {
+    display: none;
+  }
+}

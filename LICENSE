@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+----------------------------------------------------------------------
+
+Exception: the ARSEN character artwork (Gureumsongi, the assistant characters
+and the mailbox robots, including public/assets/, public/icons/arsen-home.png
+and the images under public/space/) is NOT covered by the MIT License above.
+No right to reuse it in another product or service is granted.
+See THIRD_PARTY_NOTICES.md.
+
+캐릭터 그림(구름송이, 비서 캐릭터, 우편함 로봇)은 위 MIT 허용에 포함되지 않습니다.

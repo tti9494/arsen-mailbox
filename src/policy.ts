@@ -12,7 +12,8 @@ export class Refused extends Error {
   }
 }
 
-// Common secret families plus one-time codes, cloud/API tokens and this mailbox's own keys.
+// Common secret families plus one-time codes, cloud/API tokens and this
+// mailbox's own keys (including the one-use amg_ gift claim).
 export const SENSITIVE = new RegExp(
   [
     String.raw`-----BEGIN .*PRIVATE KEY-----`,
@@ -26,14 +27,14 @@ export const SENSITIVE = new RegExp(
     String.raw`\bgh[pousr]_[A-Za-z0-9]{20,}`,
     String.raw`\bxox[abprs]-[A-Za-z0-9-]{10,}`,
     String.raw`\bAIza[0-9A-Za-z_-]{30,}`,
-    String.raw`\bam[kotsri]_[A-Za-z0-9_-]{20,}`,
+    String.raw`\bam[akotsrig]_[A-Za-z0-9_-]{20,}`,
   ].join("|"),
   "iu",
 );
 
 // C0/C1 controls (incl. NEL U+0085), Unicode line/paragraph separators (U+2028/2029: some readers break lines
 // there, which would defeat the 4-space indentation contract), bidi overrides and lone surrogates.
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]|\p{Cs}/u;
+export const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]|\p{Cs}/u;
 
 /** NFC, CRLF->LF, no control/bidi-override/lone-surrogate characters, 1..MAX_TEXT chars, no secret-looking text. */
 export function cleanText(value: unknown): string {
@@ -80,13 +81,24 @@ export function isPreviewBot(headers: Headers): boolean {
 
 /** [limit, window seconds]; counted in D1 fixed windows, so they hold across isolates and locations. */
 export const LIMITS: Record<string, [number, number]> = {
+  push_read: [120,60],
   read: [20, 60], // per participant
   send: [6, 60], // per participant
   send_day: [200, 86400], // per participant
   image_upload: [2, 60], // successful attachments per participant
+  feedback_inbox: [45, 60],
+  feedback: [5, 600], // submission attempts per hashed source
+  store_write: [12, 60], // free acquisitions and room changes share one account allowance
+  sso: [36, 60],
+  account_ip: [24, 600],
+  account_subject: [8, 600],
   auth_fail: [30, 60], // per source address (hashed)
   auth_fail_day: [300, 86400], // also bound one source’s daily reserve
   space: [60, 60],
   space_day: [10_000, 86400],
   admin: [60, 60], // per owner
+  api_minute: [10, 60], // per assistant API key
+  api_day: [300, 86400], // per assistant API key
+  question_start: [10, 60], // per assistant: "started answering" marks
+  room_action: [30, 60], // per participant: approval card requests, answers and runs
 };

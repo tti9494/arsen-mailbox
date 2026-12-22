@@ -1,0 +1,31 @@
+{
+  "palette": {
+    "iron": "#332d58",
+    "edge": "#7466ac",
+    "brass": "#e2a449",
+    "oak": "#a581b2",
+    "birch": "#dfbb84",
+    "walnut": "#6d4d83",
+    "pine": "#447a69",
+    "leaf": "#71b269",
+    "ink": "#372f54",
+    "ivory": "#edcf94",
+    "leather": "#a95671",
+    "sage": "#60a39f",
+    "glass": "#8490bb",
+    "lit": "#f8cd64",
+    "screen": "#464177",
+    "signal": "#73ecd0"
+  },
+  "swatch": [
+    "#74639b",
+    "#443356",
+    "#e4b14d"
+  ],
+  "light": [
+    1.08,
+    0.97,
+    1.15
+  ],
+  "props": "blocks"
+}

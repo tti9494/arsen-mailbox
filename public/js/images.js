@@ -187,7 +187,13 @@ export function createImageViewer() {
 
   function close() { dialog?.close(); }
 
-  function openViewer(id, url, photoType, caption, trigger, onDelete) {
+  function restoreFocus(id, root = document) {
+    if (!id || dialog?.open) return;
+    root.querySelector('.message-image[data-image-id="' + CSS.escape(String(id)) + '"]:not([hidden])')
+      ?.focus({ preventScroll: true });
+  }
+
+  function openViewer(id, url, photoType, caption, onDelete) {
     close();
     const suffix = photoType === "image/jpeg" ? "jpg" : photoType.slice(6);
     const status = el("p", { className: "composer-feedback", role: "alert", hidden: true });
@@ -206,7 +212,7 @@ export function createImageViewer() {
             }
           } }, "이미지 삭제") : null,
           el("a", { className: "btn", href: url, download: `image-${id}.${suffix}`, text: "저장" }),
-          el("button", { type: "button", className: "icon-btn", "aria-label": "이미지 닫기",
+          el("button", { type: "button", className: "icon-btn", "aria-label": "창 닫기",
             onClick: () => frame.close() }, icon("close")),
         ),
         status,
@@ -230,12 +236,7 @@ export function createImageViewer() {
     frame.addEventListener("close", () => {
       frame.remove();
       if (dialog === frame) dialog = null;
-      requestAnimationFrame(() => {
-        if (dialog?.open) return;
-        const target = trigger.isConnected ? trigger :
-          document.querySelector('.message-image[data-image-id="' + CSS.escape(String(id)) + '"]');
-        target?.focus({ preventScroll: true });
-      });
+      requestAnimationFrame(() => restoreFocus(id));
     }, { once: true });
     dialog = frame;
     document.body.append(frame);
@@ -255,7 +256,7 @@ export function createImageViewer() {
       text: "이미지를 불러오지 못했습니다 · 다시 시도" });
     box.addEventListener("click", () => {
       const url = urls.get(id)?.url;
-      if (url) openViewer(id, url, image.mime, caption, box, onDelete);
+      if (url) openViewer(id, url, image.mime, caption, onDelete);
     });
 
     function display(url) {
@@ -316,5 +317,5 @@ export function createImageViewer() {
     for (const id of urls.keys()) if (!live.has(id)) forget(id);
   }
 
-  return { render, forget, keep, clear, resetViewport: () => lazy?.disconnect() };
+  return { render, forget, keep, clear, restoreFocus, resetViewport: () => lazy?.disconnect() };
 }

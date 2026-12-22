@@ -1,0 +1,90 @@
+/* 695 첫 화면 로그인 동선 시안: 캐릭터 · 통합 계정 시작 · 초대 코드·열쇠 입장 */
+
+/* 상단 한 줄: 로고 + 테마 아이콘 메뉴 + 도움말 아이콘 (모든 폭 동일) */
+.public-header { flex-wrap: nowrap; }
+.public-header .public-header-tools { flex-wrap: nowrap; width: auto; gap: var(--sp-2); }
+.hero-mascot {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--bg);
+  object-fit: cover;
+}
+
+.hero-login { display: grid; gap: var(--sp-2); }
+.hero-login-btn { gap: var(--sp-2); }
+/* 카카오: 공식 노랑 배경·검정 글자, 모든 테마 동일 */
+.hero-login-btn.hero-login-kakao-btn,
+.hero-login-btn.hero-login-kakao-btn:hover,
+.hero-login-btn.hero-login-kakao-btn:focus-visible {
+  background: #FEE500; border-color: #FEE500; color: rgba(0, 0, 0, .85);
+}
+.hero-login-btn.hero-login-kakao-btn:hover { filter: brightness(.97); }
+.hero-login-btn[disabled] { color: var(--muted); opacity: 1; cursor: not-allowed; background: transparent; border-style: dashed; }
+
+.hero-login-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+/* 카카오: 말풍선 윤곽 (원색 대신 글자색) */
+.hero-login-kakao { position: relative; }
+.hero-login-kakao::before {
+  content: "";
+  width: 16px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.hero-login-kakao::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  bottom: 1px;
+  border: 3px solid transparent;
+  border-top-color: currentColor;
+  border-left-color: currentColor;
+}
+
+.hero-or {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: var(--sp-1) 0;
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.hero-or::before,
+.hero-or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+
+/* 좁은 폭: 소개 바로 아래에 시작 버튼 */
+@media (max-width: 859px) {
+  .hero-card > * { order: 5; }
+  .hero-card > .hero-mascot { order: 0; }
+  .hero-card > .hero-lead { order: 1; }
+  .hero-card > .hero-sub { order: 2; }
+  .hero-card > .hero-actions { order: 3; }
+  .hero-card > .hero-mascot + .hero-lead { margin-top: calc(-1 * var(--sp-3)); }
+}
+
+@media (min-width: 860px) {
+  .hero-card {
+    grid-template-areas:
+      "mascot art"
+      "lead art"
+      "actions art";
+  }
+  .hero-mascot { grid-area: mascot; align-self: end; }
+}
+
+/* 760: 계정 로그인 묶음(열쇠·만들기 아래). 로그인 상태면 hidden */
+.hero-account { display: grid; gap: var(--sp-2); margin-top: var(--sp-2); }
+.hero-account[hidden] { display: none; }
+.hero-account .hero-or { text-align: center; }

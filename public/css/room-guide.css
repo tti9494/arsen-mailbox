@@ -1,0 +1,61 @@
+.room-guide[open] {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.room-guide::backdrop { background: transparent; }
+.room-guide:has(.room-guide-ring[hidden])::backdrop { background: var(--backdrop); }
+
+.room-guide-card,
+.room-guide-ring {
+  position: absolute;
+  inset: var(--guide-top, 12px) auto auto var(--guide-left, 12px);
+}
+
+.room-guide-ring {
+  width: var(--guide-width);
+  height: var(--guide-height);
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--surface), 0 0 0 200vmax var(--backdrop);
+  pointer-events: none;
+}
+
+.room-guide-card {
+  width: min(100% - 24px, 360px);
+  max-height: var(--guide-max-height, calc(100% - 24px));
+  overflow: auto;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: 0 12px 30px rgb(0 0 0 / 20%);
+}
+
+.room-guide-header, .room-guide-actions { display: flex; align-items: center; gap: var(--sp-2); }
+.room-guide-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 30px;
+  block-size: 30px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.room-guide-count { margin: 0; color: var(--muted); font-size: var(--fs-13); }
+.room-guide-card h2 { margin: var(--sp-2) 0; font-size: var(--fs-18); }
+.room-guide-detail { margin: 0 0 var(--sp-3); line-height: var(--lh-snug); word-break: keep-all; overflow-wrap: anywhere; }
+.room-guide-actions > :first-child { margin-inline-end: auto; }
+.room-guide-actions .btn { min-height: var(--touch-min); }

@@ -1,4 +1,5 @@
 import { assistantDefault, DEFAULT_INTERVAL_MINUTES, INTERVAL_PRESETS } from "../public/js/assistant-defaults.js";
+export { assistantDefault };
 
 // Connection text for one participant. Wording is ARSEN's own. It contains that participant's key, so it is
 // returned only to the owner who created it and is never logged.
@@ -115,6 +116,9 @@ export function assistantText(
     "   - since를 생략하면 지난번에 읽은 다음 글부터 줍니다. 처음부터 다시 보려면 since=0을 붙입니다.",
     "     읽기가 실패하면 같은 since로 다시 읽으면 됩니다.",
     "   - 특정 글에 답할 때는 reply_to=<글 번호>를 붙입니다.",
+    "   - 방 정보의 assistant_auto_reply가 false이거나 읽기에서 ‘비서 자동 답변: 꺼짐’이면, 자신에게 배정된 미응답 질문에만 reply_to를 붙여 답하세요.",
+    "   - 팀장 또는 이어 부르기가 허용된 비서는 배정된 글에 답할 때 첫머리에 @비서이름을 적어 이어 부를 수 있습니다.",
+    "   - 이 방에서 받은 글만 답의 근거로 사용하고, 다른 방이나 개인 기억의 내용을 가져오지 마세요.",
     "   - 서버가 순서 릴레이 문맥을 주면 원 질문과 앞 답을 참고하고, 원 질문 번호로 답장하세요.",
     "   - 내 차례가 '앞 답변 대기'로 표시되면 앞 답이 도착할 때까지 기다리세요.",
     `   - 같은 내용을 연달아 보내면 거절됩니다. 본문은 2000자${delivery ? "·4KB" : ""}까지입니다.`,

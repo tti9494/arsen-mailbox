@@ -1,0 +1,172 @@
+[
+  {
+    "schema_version": "1.0",
+    "id": "gureumsongi-study",
+    "kind": "theme",
+    "version": "1.0.1",
+    "name": "구름송이 서재",
+    "summary": "월넛 서가와 청록빛 의자가 있는 따뜻한 서재",
+    "pricing": {
+      "tier": "free",
+      "price_krw": 0,
+      "currency": "KRW",
+      "trial_preview": "fake_room_only"
+    },
+    "room_scene": "study",
+    "creator": {
+      "id": "arsen-official",
+      "display_name": "아르센",
+      "official": true
+    },
+    "compatibility": {
+      "min_mailbox_version": "2.11.1",
+      "max_mailbox_version": null,
+      "required_capabilities": [
+        "room_scene_v1"
+      ]
+    },
+    "security": {
+      "executable_code": false,
+      "raw_css": false,
+      "external_network": false,
+      "message_body_access": "none",
+      "key_access": "none"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "id": "pink-pastel",
+    "kind": "theme",
+    "version": "1.0.0",
+    "name": "분홍 파스텔",
+    "summary": "살구빛 가구와 둥근 꽃등이 있는 스튜디오",
+    "pricing": {
+      "tier": "free",
+      "price_krw": 0,
+      "currency": "KRW",
+      "trial_preview": "fake_room_only"
+    },
+    "room_scene": "pastel",
+    "creator": {
+      "id": "arsen-official",
+      "display_name": "아르센",
+      "official": true
+    },
+    "compatibility": {
+      "min_mailbox_version": "2.11.1",
+      "max_mailbox_version": null,
+      "required_capabilities": [
+        "room_scene_v1"
+      ]
+    },
+    "security": {
+      "executable_code": false,
+      "raw_css": false,
+      "external_network": false,
+      "message_body_access": "none",
+      "key_access": "none"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "id": "dark-office",
+    "kind": "theme",
+    "version": "1.0.0",
+    "name": "다크 오피스",
+    "summary": "먹색 금속과 푸른 조명으로 꾸민 야간 관제실",
+    "pricing": {
+      "tier": "free",
+      "price_krw": 0,
+      "currency": "KRW",
+      "trial_preview": "fake_room_only"
+    },
+    "room_scene": "dark",
+    "creator": {
+      "id": "arsen-official",
+      "display_name": "아르센",
+      "official": true
+    },
+    "compatibility": {
+      "min_mailbox_version": "2.11.1",
+      "max_mailbox_version": null,
+      "required_capabilities": [
+        "room_scene_v1"
+      ]
+    },
+    "security": {
+      "executable_code": false,
+      "raw_css": false,
+      "external_network": false,
+      "message_body_access": "none",
+      "key_access": "none"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "id": "pixel-office",
+    "kind": "theme",
+    "version": "1.0.0",
+    "name": "픽셀 사무실",
+    "summary": "격자 타일과 블록 조형물이 놓인 레트로 작업실",
+    "pricing": {
+      "tier": "free",
+      "price_krw": 0,
+      "currency": "KRW",
+      "trial_preview": "fake_room_only"
+    },
+    "room_scene": "pixel",
+    "creator": {
+      "id": "arsen-official",
+      "display_name": "아르센",
+      "official": true
+    },
+    "compatibility": {
+      "min_mailbox_version": "2.11.1",
+      "max_mailbox_version": null,
+      "required_capabilities": [
+        "room_scene_v1"
+      ]
+    },
+    "security": {
+      "executable_code": false,
+      "raw_css": false,
+      "external_network": false,
+      "message_body_access": "none",
+      "key_access": "none"
+    }
+  },
+  {
+    "schema_version": "1.0",
+    "id": "forest-office",
+    "kind": "theme",
+    "version": "1.0.0",
+    "name": "숲 속 오피스",
+    "summary": "이끼색 바닥과 키 큰 나무 사이의 숲속 사무실",
+    "pricing": {
+      "tier": "free",
+      "price_krw": 0,
+      "currency": "KRW",
+      "trial_preview": "fake_room_only"
+    },
+    "room_scene": "forest",
+    "creator": {
+      "id": "arsen-official",
+      "display_name": "아르센",
+      "official": true
+    },
+    "compatibility": {
+      "min_mailbox_version": "2.11.1",
+      "max_mailbox_version": null,
+      "required_capabilities": [
+        "room_scene_v1"
+      ]
+    },
+    "security": {
+      "executable_code": false,
+      "raw_css": false,
+      "external_network": false,
+      "message_body_access": "none",
+      "key_access": "none"
+    }
+  }
+]

@@ -6,3 +6,12 @@
 UPDATE participants SET revoked = 1, key_hash = 'revoked-restore-' || id || '-' || lower(hex(randomblob(16))) WHERE revoked = 0;
 DELETE FROM send_tickets;
 SELECT (SELECT COUNT(*) FROM participants WHERE revoked = 0) AS active_participants, (SELECT COUNT(*) FROM send_tickets) AS send_tickets;
+-- Restore under maintenance before reopening account traffic. Reconcile authentication methods externally.
+DELETE FROM sso_codes;
+DELETE FROM sso_transactions;
+DELETE FROM account_challenges;
+DELETE FROM account_flows;
+DELETE FROM account_sessions;
+INSERT INTO account_generations(account_id,generation) SELECT id,1 FROM accounts WHERE true
+  ON CONFLICT(account_id) DO UPDATE SET generation=generation+1;
+SELECT (SELECT COUNT(*) FROM account_sessions) AS remaining_sessions, (SELECT COUNT(*) FROM sso_codes) AS remaining_sso_codes;

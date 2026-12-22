@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="192" height="64" viewBox="0 0 192 64">
+<defs><g id="eyes"><circle cx="24" cy="30" r="5" fill="#fff0c8"/><circle cx="40" cy="30" r="5" fill="#fff0c8"/><circle cx="24" cy="30" r="2.4"/><circle cx="40" cy="30" r="2.4"/></g></defs>
+<g fill="#e45543" stroke="#342d38" stroke-width="2"><ellipse cx="32" cy="47" rx="18" ry="14"/><circle cx="32" cy="26" r="19" fill="#ffd476" stroke="#ef9b17" stroke-width="9" stroke-dasharray="9 3"/><circle cx="43" cy="50" r="5" fill="#ffd476"/></g><use href="#eyes"/>
+<g transform="translate(64)"><ellipse cx="32" cy="48" rx="18" ry="14" fill="#273e61"/><path d="m12 32 2-26 14 9 11-1 12-8 2 26" fill="#263d60"/><ellipse cx="32" cy="30" rx="20" ry="18" fill="#346fa8"/><use href="#eyes"/><path d="m28 35 8 0-4 5z" fill="#ed9d38"/><circle cx="41" cy="50" r="6" fill="#ffebbc"/><path d="m38 54 6-8" stroke="#cb584b" stroke-width="2"/></g>
+<g transform="translate(128)"><ellipse cx="32" cy="48" rx="18" ry="14" fill="#9fbd59"/><ellipse cx="32" cy="30" rx="20" ry="17" fill="#67a951" stroke="#32453a" stroke-width="2"/><ellipse cx="23" cy="12" rx="12" ry="5" fill="#226e42" transform="rotate(20 23 12)"/><ellipse cx="38" cy="9" rx="7" ry="8" fill="#a3c953"/><use href="#eyes"/></g>
+</svg>

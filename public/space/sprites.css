@@ -1,0 +1,25 @@
+.plan-actors { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
+.office-flat .plan-walker,.office-flat .plan-walker[aria-pressed] { position:absolute; left:0; top:0; display:block; overflow:visible; padding:0; border:0; border-radius:0; background:none; color:inherit; outline:0; }
+.office-flat button.plan-walker { pointer-events:auto; cursor:pointer; }
+.plan-walker::before { content:""; position:absolute; left:27%; right:27%; top:82%; height:11%; border-radius:50%; background:#0f1a154d; }
+.plan-sprite { position:relative; display:block; width:100%; height:100%; background-repeat:no-repeat; background-size:800% 500%; image-rendering:pixelated; }
+.plan-walker[data-on=false] .plan-sprite { filter:grayscale(.85); }
+.plan-walker[aria-pressed=true] .plan-sprite { filter:drop-shadow(0 0 2px #f1cf8e) drop-shadow(0 0 1px #f1cf8e); }
+.office-flat button.plan-walker:focus-visible { outline:2px solid #d3aa6b; outline-offset:-6px; }
+.plan-walker .plan-name { top:96%; left:50%; transform:translateX(-50%); white-space:nowrap; }
+
+.mascot-controls { position:relative; flex:none; }
+.mascot-controls[open] { z-index:12; }
+.mascot-controls summary { cursor:pointer; white-space:nowrap; padding:4px 7px; border:1px solid var(--border); border-radius:6px; }
+.live-tools .mascot-controls summary { box-sizing:border-box; display:grid; place-items:center; height:100%; min-height:32px; }
+.mascot-picker { position:absolute; inset-inline-end:0; top:calc(100% + 4px); width:156px; display:grid; gap:6px;
+  padding:8px; border:1px solid var(--border); border-radius:8px; background:var(--bg); color:var(--text); box-shadow:0 4px 16px #0004; }
+.mascot-picker select { width:100%; min-height:32px; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--border); border-radius:4px; }
+.mascot-directions { display:grid; grid-template-columns:repeat(3, 1fr); gap:3px; min-width:0; margin:0; border:0; padding:0; }
+.mascot-directions button { min-height:42px; padding:0; background:var(--bg); color:inherit; border:1px solid var(--border); border-radius:5px; font:inherit; cursor:pointer; }
+.mascot-directions button:disabled { cursor:default; opacity:.5; }
+.mascot-feedback:empty { display:none; }
+.mascot-feedback { font-size:12px; }
+@media (max-width:760px) {
+  .mascot-picker { inset-inline-start:0; inset-inline-end:auto; }
+}

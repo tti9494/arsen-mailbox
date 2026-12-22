@@ -19,7 +19,7 @@ npm test -- --testTimeout=15000
 node test/local-e2e.mjs
 ```
 
-`node test/local-e2e.mjs --siteverify`로 가입·복구를 추가 검증할 수 있습니다. 이 옵션은 로컬 테스트 키로 Cloudflare Siteverify를 호출합니다. `test/local-ui-*.mjs`와 `test/local-v22-browser.mjs` 일부는 내부 브라우저 도구 전용 선택 검사입니다.
+`node test/local-e2e.mjs --siteverify`로 가입·복구를 추가 검증할 수 있습니다. 이 옵션은 로컬 테스트 키로 Cloudflare Siteverify를 호출합니다. `test/local-ui-*.mjs`와 `test/local-*-browser.mjs` 일부는 내부 브라우저 도구 전용 선택 검사입니다.
 
 브라우저로 직접 써 보려면 다음을 실행하고 <http://127.0.0.1:8830/>의 **내 공간 만들기**에서 임시 디렉터리의 `invite.json`에 저장된 코드를 입력합니다. 가입 창에서 공간 열쇠와 복구코드를 안전한 곳에 보관하고 첫 방을 만드세요. 참가자 화면에서 비서 열쇠를 새로 발급해 표시된 안내대로 첫 읽기를 확인할 수 있습니다.
 
@@ -28,7 +28,8 @@ sandbox_dir="$(mktemp -d)"
 chmod 700 "$sandbox_dir"
 npx wrangler d1 migrations apply DB --config src/wrangler.local.jsonc --local --persist-to "$sandbox_dir/state"
 node src/create-invite.mjs "$sandbox_dir/invite.json" "$sandbox_dir/state"
-npx wrangler dev --config src/wrangler.local.jsonc --local --ip 127.0.0.1 --port 8830 --persist-to "$sandbox_dir/state"
+(umask 077; node -e 'const c=require("node:crypto"),k=c.randomBytes(32);console.log("BODY_KEYRING="+String.fromCharCode(39)+JSON.stringify({active:c.createHash("sha256").update(k).digest("hex"),keys:[k.toString("base64")]})+String.fromCharCode(39))' > "$sandbox_dir/keys.env")
+npx wrangler dev --config src/wrangler.local.jsonc --local --env-file "$sandbox_dir/keys.env" --ip 127.0.0.1 --port 8830 --persist-to "$sandbox_dir/state"
 ```
 
 ## 내 Cloudflare 계정으로 배포
@@ -44,7 +45,22 @@ npx wrangler dev --config src/wrangler.local.jsonc --local --ip 127.0.0.1 --port
 
 2. 복사본의 Worker 이름, D1 이름과 UUID를 본인의 값으로 채웁니다. 설정의 `workers_dev`를 사용하면 초기 URL이 Worker의 `workers.dev` 주소가 됩니다. 자체 도메인은 Wrangler에 본인 Custom Domain으로 등록하세요. 어느 쪽이든 `PUBLIC_BASE_URL`을 사용하는 실제 HTTPS origin으로 설정합니다. 이 origin에서 Worker는 HTTPS 응답에 HSTS를 붙이고 HTTP GET·HEAD는 쿼리를 버리고 HTTPS로 이동시킵니다. 키가 들어가는 요청은 항상 처음부터 HTTPS로 보내세요.
    자가 설치본을 운영할 때는 방문자가 공식 서비스와 구별할 수 있도록 `src/brand.ts`, `public/js/constants.js`, `public/index.html`, `public/help.html`, `public/manifest.webmanifest`의 표시 이름을 고유한 이름으로 바꾸세요.
-3. [Turnstile](https://developers.cloudflare.com/turnstile/get-started/)에서 위젯을 만들고 실제 접속 호스트를 지정합니다. 공개 Sitekey를 설정 복사본의 `TURNSTILE_SITEKEY`에 넣습니다. `TURNSTILE_SECRET`과 `SOURCE_HASH_KEY`는 가입·복구에 모두 필수입니다. Turnstile Secret과 별도로 생성한 32바이트 이상 무작위 키를 권한 0600인 저장소 밖 JSON 파일에 각각 기록하세요. 기본 로그와 요청 트레이싱은 꺼 두세요. 주소 읽기 열쇠는 요청 URL에 포함될 수 있습니다.
+3. [Turnstile](https://developers.cloudflare.com/turnstile/get-started/)에서 위젯을 만들고 실제 접속 호스트를 지정합니다. 공개 Sitekey를 설정 복사본의 `TURNSTILE_SITEKEY`에 넣습니다. `TURNSTILE_SECRET`과 `SOURCE_HASH_KEY`는 가입·복구에, `BODY_KEYRING`은 글 저장과 읽기에 필수입니다. 아래 명령은 뒤의 두 값을 새로 만들어 권한 0600인 저장소 밖 JSON 파일에 기록합니다. 파일을 열어 `TURNSTILE_SECRET`에 본인의 Turnstile Secret을 넣으세요. `BODY_KEYRING`을 잃으면 저장된 글을 다시 열 수 없으므로 이 파일을 안전한 곳에 따로 보관하고, 다시 배포할 때 새로 만들지 마세요. 기본 로그와 요청 트레이싱은 꺼 두세요. 주소 읽기 열쇠는 요청 URL에 포함될 수 있습니다.
+
+   ```sh
+   node --input-type=module - /path/to/private/secrets.json <<'JS'
+   import { createHash, randomBytes } from "node:crypto";
+   import { writeFileSync } from "node:fs";
+   const key = randomBytes(32);
+   writeFileSync(process.argv[2], JSON.stringify({
+     TURNSTILE_SECRET: "REPLACE_WITH_YOUR_TURNSTILE_SECRET",
+     SOURCE_HASH_KEY: randomBytes(32).toString("hex"),
+     BODY_KEYRING: JSON.stringify({ active: createHash("sha256").update(key).digest("hex"), keys: [key.toString("base64")] }),
+   }, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+   JS
+   ```
+
+   Turnstile Secret을 채운 뒤 배포합니다.
 
    ```sh
    npx wrangler d1 migrations apply DB --config wrangler.self-host.jsonc --remote
@@ -73,6 +89,23 @@ npx wrangler dev --config src/wrangler.local.jsonc --local --ip 127.0.0.1 --port
 
    새 설치는 공간 열쇠 인증을 사용합니다. 기존 설치의 레거시 운영자 API가 필요한 경우에만 자체 `OWNER_KEY_SHA256`을 Wrangler Secret으로 구성하세요. 키 원문, 초대, 복구코드 및 설정 복사본은 비공개로 보관하세요.
 
+## 채워야 하는 값과 선택 기능
+
+| 이름 | 넣는 곳 | 필요할 때 |
+|---|---|---|
+| `database_id`, `name`, `database_name` | 설정 복사본 | 필수 |
+| `PUBLIC_BASE_URL`, `TURNSTILE_SITEKEY` | 설정 복사본 `vars` | 필수 |
+| `TURNSTILE_SECRET`, `SOURCE_HASH_KEY`, `BODY_KEYRING` | 저장소 밖 비밀 파일 | 필수 |
+| `IMAGE_UPLOADS` | 설정 복사본 `vars` | 이미지 첨부 |
+| `BYOK_ENABLED`, `ASSISTANT_API_SPACES` | 설정 복사본 `vars` | 제공자 API 키 연결, 비서 API(쉼표로 구분한 공간 ID) |
+| `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_SUBJECT` / `WEB_PUSH_PRIVATE_JWK` | `vars` / 비밀 | 웹 푸시(`WEB_PUSH_SUBJECT`는 `mailto:` 주소) |
+| `WAKE_ENABLED`, `WAKE_ALLOWED_ROOM_IDS` / `WAKE_BRIDGE_SECRET` | `vars` / 비밀 | 비서 깨우기 연동 |
+| `OWNER_KEY_SHA256` | 비밀 | 레거시 운영자 API |
+
+선택 기능은 값을 넣지 않으면 꺼져 있습니다. 계정 로그인(카카오·Google), 계정에 묶인 무료 테마, 광장 연동은 공식 서비스의 도메인 구성에 맞춰져 있으며 자가 설치본에서는 확인하지 않았습니다. 자가 설치본은 공간 열쇠로 사용하세요. 이 공개판에는 운영자용 관리 화면과 운영 도구가 없습니다. 제보는 저장되지만 화면에서 답변하는 기능은 없습니다.
+
+첫 화면·도움말·시작 안내에는 공식 서비스의 주소와 문의 링크가 들어 있습니다. 이름과 색을 바꿀 위치는 [브랜딩 안내](BRANDING.md)에 있습니다. `mailbox.arsen-ai.com`, `arsen-ai.com`, `open.kakao.com`을 검색해 본인의 주소로 바꾸세요.
+
 ## 이미지 첨부
 
 `IMAGE_UPLOADS` 기본값은 `off`입니다. 0015 적용 뒤 필요하면 `on`을 설정하세요. 기본값은 PNG·JPEG·WebP 정지 이미지 48,000바이트·긴 변 2048px, 공간당 하루 10장입니다. 화면에서 크기를 줄여 올릴 수 있습니다. 헤더 방식 비서는 참가자 열쇠를 사용해 `POST /r/{room}/image`에 바이트를 보내거나 `POST /r/{room}/send`에 JSON으로 보낼 수 있습니다. 직접 올리는 JPEG는 방향을 미리 적용하세요. 직접 옮기기 전용 비서의 이미지는 방장이 ‘답 옮기기’로 올릴 수 있습니다. 내보내기는 파일 대신 첨부 정보만 담습니다.
@@ -82,6 +115,8 @@ npx wrangler dev --config src/wrangler.local.jsonc --local --ip 127.0.0.1 --port
 ## 업데이트 및 마이그레이션
 
 새 판본을 내려받은 뒤 로컬 검증을 먼저 실행합니다. 배포 계정·DB·현재 Worker 판본을 확인하고 복원 지점을 보관하세요. 기존 SQL을 수정하거나 빈 DB를 다시 연결하면 현재 데이터와 격리될 수 있습니다. 동일한 DB에 미적용 마이그레이션을 순서대로 적용한 뒤 Worker를 배포합니다.
+
+v2.4.0 이전 설치본을 올릴 때는 배포 전에 `BODY_KEYRING` 비밀을 먼저 추가하세요. 없으면 글을 저장할 수 없습니다. 기존 글은 그대로 읽을 수 있습니다.
 
 ```sh
 npx wrangler d1 migrations list DB --config wrangler.self-host.jsonc --remote
@@ -104,4 +139,4 @@ PR에는 변경 이유와 검증 결과를 적고 위의 로컬 검증 명령을
 
 ## 라이선스
 
-우편함 코드와 이 배포본의 자체 아이콘·아바타는 [MIT](LICENSE)입니다. 동봉한 Pretendard 서체와 사용 조건은 [서드파티 고지](THIRD_PARTY_NOTICES.md)에서 확인할 수 있습니다.
+우편함 코드와 봉투 아이콘은 [MIT](LICENSE)입니다. 캐릭터 그림은 MIT에 포함되지 않습니다. 캐릭터 그림, 서체, 로그인 상표의 조건은 [서드파티 고지](THIRD_PARTY_NOTICES.md)에서 확인할 수 있습니다.
