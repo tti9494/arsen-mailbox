@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -80,12 +80,17 @@ try {
   const { port } = socket.address();
   await new Promise((resolve) => socket.close(resolve));
   const base = "http://127.0.0.1:" + port;
+  const keyFile = join(dir, "fixture.env");
+  const fixtureKey = randomBytes(32).toString("base64");
+  keys.push(fixtureKey);
+  await writeFile(keyFile, "BODY_KEYRING='" + JSON.stringify({ active: hash(Buffer.from(fixtureKey, "base64")), keys: [fixtureKey] }) + "'\n", { mode: 0o600 });
   server = child([
     "node_modules/wrangler/bin/wrangler.js",
     "dev",
     "--local",
     "--config",
     config,
+    "--env-file", keyFile,
     "--ip",
     "127.0.0.1",
     "--port",
@@ -123,9 +128,10 @@ try {
     assert.equal(response.status, status, method + " " + path);
     return response.json();
   }
+  // Follow what the pages really link to, so a changed "?v=" hint does not break this check.
   const release = "?v=2.3.0";
-  const appEntry = "/js/app.js" + release + "&history=2&maintenance=1";
-  for (const path of ["/", "/app", "/app/", "/app/legacy/", "/r/legacy/", "/r/legacy", "/help.html"]) {
+  const linked = new Set(), modules = new Set();
+  for (const path of ["/", "/app", "/app/", "/app/legacy/", "/r/legacy/", "/r/legacy", "/help.html", "/feedback"]) {
     const r = await fetch(base + path, { redirect: "manual" });
     assert.equal(r.status, 200, "asset " + path);
     assert.equal(r.headers.get("cache-control"), "no-store");
@@ -133,19 +139,27 @@ try {
     assert.ok(r.headers.get("content-security-policy").includes("frame-ancestors 'none'"));
     const html = await r.text();
     const help = path === "/help.html";
-    const entry = help ? "/js/help-init.js" + release : appEntry.replaceAll("&", "&amp;");
-    assert.ok(html.includes("아르센 우편함") && html.includes('src="' + entry + '"'));
-    const styles = help ? ["tokens", "styles"] : ["tokens", "styles", "chat-skins"];
-    for (const style of styles) assert.ok(html.includes('href="/css/' + style + '.css' + release + '"'));
+    assert.ok(html.includes("아르센 우편함"));
+    const entry = html.match(/<script type="module" src="([^"]+)"/)?.[1].replaceAll("&amp;", "&");
+    assert.ok(entry?.startsWith(help ? "/js/help-init.js" : "/js/app"), path + " entry module");
+    modules.add(entry);
+    const styles = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1].replaceAll("&amp;", "&"));
+    for (const style of help ? ["tokens", "styles"] : ["tokens", "styles", "chat-skins", "whats-new"])
+      assert.ok(styles.some((href) => href.startsWith("/css/" + style + ".css")), path + " " + style);
+    for (const href of styles) linked.add(href);
+    for (const [, src] of html.matchAll(/<script defer src="([^"]+)"/g)) linked.add(src);
     if (!help) assert.match(html, /name="turnstile-sitekey" content="1x00000000000000000000AA"/);
   }
-  const modules = new Set([appEntry, "/js/help-init.js" + release]);
+  for (const path of linked) assert.equal((await fetch(base + path)).status, 200, path);
+  const news = await fetch(base + "/whats-new.json");
+  assert.equal(news.status, 200);
+  assert.match(news.headers.get("content-type"), /^application\/json\b/);
+  assert.ok((await news.json()).length > 0);
   for (const path of modules) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
     for (const [, specifier] of (await r.text()).matchAll(/\bfrom\s+"(\.[^"]+)"/g)) {
       const target = new URL(specifier, base + path);
-      assert.equal(target.search, release + (target.pathname === "/js/sheets.js" ? "&history=2&maintenance=1" : ""), path + " imports " + specifier);
       modules.add(target.pathname + target.search);
     }
   }

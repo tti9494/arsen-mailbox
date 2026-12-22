@@ -1,0 +1,97 @@
+/* 539 작업 현황 4단계(접수·실행 중·승인 대기·완료·실패). room-gait 가 불러온다.
+   단계 색은 기존 상태 색을 그대로 쓴다: 접수=호명됨, 실행 중=답변 중. 승인 대기·실패만 새로 정한다. */
+.room-space-entry, .work-stages {
+  --ws-accepted: light-dark(#a66f22, #e2b878);
+  --ws-running: light-dark(#23766f, #8fd6c9);
+  --ws-approval: light-dark(#b4531c, #f0a46e);
+  --ws-done: light-dark(#2f6b3f, #a9dcb3);
+  --ws-failed: light-dark(#a8322b, #f29a91);
+  --ws-line: var(--sp-line, light-dark(#d2d6cc, #3d4a44));
+  --ws-ink: var(--sp-ink, light-dark(#202c2a, #edf1e8));
+  --ws-muted: var(--sp-muted, light-dark(#5d6661, #a9b5ab));
+  --ws-paper: var(--sp-paper, light-dark(#fffefb, #1f2a26));
+}
+.work-stages {
+  grid-column: 1 / -1; min-width: 0; color: var(--ws-ink); font: 500 13px/1.4 var(--sp-font, system-ui, sans-serif);
+}
+.office-open .room-space-entry:not(.studio-expanded) > .work-stages { flex: 0 0 100%; }
+.work-stage-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.work-stage-row::-webkit-scrollbar { display: none; }
+.work-stage {
+  display: inline-flex; flex: none; align-items: center; gap: 6px; box-sizing: border-box; min-height: 30px; padding: 0 10px;
+  border: 1px solid var(--ws-line); border-radius: var(--sp-radius, 6px); background: transparent; color: var(--ws-ink);
+  font: 600 13px/1 inherit; font-family: inherit; white-space: nowrap; cursor: pointer;
+}
+.work-stage::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ws-dot); }
+.work-stage[data-stage=accepted] { --ws-dot: var(--ws-accepted); }
+.work-stage[data-stage=running] { --ws-dot: var(--ws-running); }
+.work-stage[data-stage=approval] { --ws-dot: var(--ws-approval); }
+.work-stage[data-stage=finished] { --ws-dot: var(--ws-done); }
+.work-stage[data-stage=finished]:not([data-failed="0"]) { --ws-dot: var(--ws-failed); }
+.work-stage[data-count="0"] { color: var(--ws-muted); }
+.work-stage[data-count="0"]::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ws-line); }
+.work-stage[data-stage=running]:not([data-count="0"])::before { animation: work-stage-pulse 1.2s ease-in-out infinite; }
+.work-stage-count { font-variant-numeric: tabular-nums; }
+.work-stage[aria-expanded=true] { border-color: var(--sp-accent, var(--ws-ink)); background: var(--sp-soft, transparent); }
+.work-stage:focus-visible, .work-stage-link:focus-visible { outline: 2px solid var(--sp-accent, currentColor); outline-offset: 1px; }
+.work-stage-panel { margin-top: 6px; padding: 6px 8px; border: 1px solid var(--ws-line); border-radius: var(--sp-radius-lg, 8px); background: var(--ws-paper); }
+.work-stage-list { display: grid; gap: 4px; max-height: 168px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.work-stage-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.work-stage-list li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ws-dot, var(--ws-line)); transform: translateY(-1px); }
+.work-stage-list li[data-state=called] { --ws-dot: var(--ws-accepted); }
+.work-stage-list li[data-state=working] { --ws-dot: var(--ws-running); }
+.work-stage-list li[data-state=approval] { --ws-dot: var(--ws-approval); }
+.work-stage-list li[data-state=done] { --ws-dot: var(--ws-done); }
+.work-stage-list li[data-state=failed] { --ws-dot: var(--ws-failed); }
+.work-stage-list .work-stage-empty { color: var(--ws-muted); }
+.work-stage-list .work-stage-empty::before { display: none; }
+.work-stage-who { font-weight: 700; }
+.work-stage-record { color: var(--ws-muted); font-variant-numeric: tabular-nums; }
+.work-stage-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.work-stage-note:empty { display: none; }
+.work-stage-note { margin: 4px 0 0; color: var(--ws-muted); }
+@keyframes work-stage-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .work-stage[data-stage=running]::before { animation: none !important; } }
+
+/* 전체 화면 3D: 오른쪽 아래에 떠 있는 줄(왼쪽은 활동 로그, 가운데는 입력칸). 목록은 위로 연다. */
+.studio-live > .work-stages { position: absolute; z-index: 6; right: 12px; bottom: 12px; max-width: min(560px, calc(100% - 24px));
+  align-items: flex-end;
+  display: flex; flex-direction: column-reverse; }
+.studio-live > .work-stages .work-stage { background: var(--ws-paper); }
+.studio-live > .work-stages .work-stage-panel { margin: 0 0 6px; }
+
+/* 같은 상태가 2D 지도·방 안 3D·전체 화면 3D의 사람 표시에도 보인다. */
+.plan-person[data-stage] .plan-avatar { border-radius: 50%; }
+.plan-person[data-stage=accepted] .plan-avatar { outline: 2px solid var(--ws-accepted, #a66f22); outline-offset: 1px; }
+.plan-person[data-stage=running] .plan-avatar { outline: 2px solid var(--ws-running, #23766f); outline-offset: 1px; animation: work-stage-pulse 1.2s ease-in-out infinite; }
+.plan-person[data-stage=approval] .plan-avatar { outline: 2px dashed var(--ws-approval, #b4531c); outline-offset: 1px; }
+.plan-person[data-stage=finished] .plan-avatar { outline: 2px solid var(--ws-done, #2f6b3f); outline-offset: 1px; }
+.plan-person[data-stage=failed] .plan-avatar { outline: 2px solid var(--ws-failed, #a8322b); outline-offset: 1px; }
+/* 방 안 3D 이름표: 점은 기존대로 켜짐·꺼짐이고, 단계는 왼쪽 굵은 테두리로 보인다. */
+.room-space-entry .office-overlay .pin[data-stage]:not([data-stage=""]) { border-inline-start: 3px solid var(--ws-mark); }
+.room-space-entry .office-overlay .pin[data-stage=accepted] { --ws-mark: var(--ws-accepted); }
+.room-space-entry .office-overlay .pin[data-stage=running] { --ws-mark: var(--ws-running); }
+.room-space-entry .office-overlay .pin[data-stage=approval] { --ws-mark: var(--ws-approval); border-inline-start-style: dashed; }
+.room-space-entry .office-overlay .pin[data-stage=finished] { --ws-mark: var(--ws-done); }
+.room-space-entry .office-overlay .pin[data-stage=failed] { --ws-mark: var(--ws-failed); }
+.live-pin[data-state=approval]::before { background: #f0a46e; }
+.live-pin[data-state=failed]::before { background: #f29a91; }
+.live-emote[data-state=approval]::after { content: "승인?"; }
+.live-emote[data-state=failed]::after { content: "!"; }
+.live-tally [data-state=approval]::before { background: #f0a46e; }
+.live-tally [data-state=failed]::before { background: #f29a91; }
+.live-chip[data-state=approval] { background: #f0a46e; }
+.live-chip[data-state=failed] { background: #f29a91; }
+@media (max-width: 640px) {
+  .work-stage-row { gap: 4px; }
+  .work-stage { flex: 1 1 auto; justify-content: center; gap: 4px; min-height: 32px; padding: 0 6px; font-size: 12px; }
+  .work-stage::before { width: 6px; height: 6px; }
+  /* 폰 전체 화면: 아래는 입력칸이라 위쪽 도구줄 바로 밑에 둔다. 목록은 아래로 연다. */
+  .studio-live > .work-stages { top: calc(var(--live-hud-bottom, 120px) + 6px); bottom: auto; left: 6px; right: 6px; max-width: none;
+    flex-direction: column; align-items: stretch; }
+  .studio-live > .work-stages .work-stage-panel { margin: 6px 0 0; }
+}
+
+/* 개편 3차(F2): 작업 단계 단추도 44px 이상 */
+.work-stage { min-height: 44px; }
+.work-stage-link { display: inline-flex; align-items: center; min-height: 44px; }

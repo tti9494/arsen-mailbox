@@ -1,0 +1,62 @@
+.mailbox-faq-trigger { gap: var(--sp-1); }
+.workspace-bottom:has(.mailbox-faq-trigger:not([hidden])) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.mailbox-faq {
+  flex: 0 1 auto;
+  box-sizing: border-box;
+  min-height: min(148px, 30dvh);
+  max-height: min(320px, 40dvh);
+  display: flex;
+  flex-direction: column;
+  margin: var(--sp-2) max(var(--sp-3), calc((100% - var(--measure)) / 2));
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.mailbox-faq-header {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--surface);
+}
+.mailbox-faq-header h2 { margin: 0; font-size: var(--fs-18); }
+.mailbox-faq-header .icon-btn { min-inline-size: var(--touch-min); min-block-size: var(--touch-min); }
+
+.mailbox-faq-body {
+  padding-inline: var(--sp-1);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: var(--sp-1);
+}
+
+.mailbox-faq-note, .mailbox-faq-status {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-13);
+  color: var(--muted);
+}
+.mailbox-faq-status { margin-top: var(--sp-2); }
+.mailbox-faq-filters { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-top: var(--sp-2); }
+.mailbox-faq-filters .btn { min-height: var(--touch-min); }
+.mailbox-faq-filters [aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-color: var(--accent);
+}
+.mailbox-faq-results details { border-top: 1px solid var(--line); }
+.mailbox-faq-results summary { padding: var(--sp-2) 0; cursor: pointer; font-weight: 600; }
+.mailbox-faq-results p { margin: 0 0 var(--sp-3); line-height: var(--lh-snug); word-break: keep-all; overflow-wrap: anywhere; }
+.mailbox-faq-body > a { display: inline-block; margin-top: var(--sp-2); }
+
+@media (max-width: 760px) {
+  .chat-pane:has(> .mailbox-faq:not([hidden])) .office-stage { max-height: 16dvh; }
+  .guest-shell .mailbox-faq-trigger .icon { display: none; }
+  .mailbox-faq-filters { flex-wrap: nowrap; overflow-x: auto; }
+  .mailbox-faq-filters .btn { flex: 0 0 auto; }
+}
+
+.chat-pane:has(> .mailbox-faq:not([hidden])) > .messages-scroll { min-height: min(52px, 10dvh); }

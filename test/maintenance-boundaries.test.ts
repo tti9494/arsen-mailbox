@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import worker, { newId, newKey, nowSeconds, purge, sha256hex, sourceOf } from "../src/app";
-import { dayStart } from "../src/budget";
+import { dayStart, SLOW_READS, STOP_TRAFFIC } from "../src/budget";
 
 const db = env.DB;
 const bindings = { ...env, SOURCE_HASH_KEY: "maintenance-tests", KEY_EPOCH: "0", IMAGE_UPLOADS: "on" };
@@ -111,15 +111,15 @@ it("refreshes a stale global phase after one refusal and checks early while near
   }
   const warmed = observed();
   expect((await inspect(warmed)).status).toBe(200);
-  await setEstimate(70_000);
+  await setEstimate(STOP_TRAFFIC);
   expect((await inspect(warmed)).status).toBe(429);
   expect(isHistory()).toBe(true);
   expect((await inspect(warmed)).status).toBe(429);
   expect(isHistory()).toBe(false);
   const near = observed();
-  await setEstimate(65_100);
+  await setEstimate(SLOW_READS + 100);
   expect((await inspect(near)).status).toBe(200);
-  await setEstimate(70_000);
+  await setEstimate(STOP_TRAFFIC);
   const stopped = await inspect(near);
   expect(stopped.status).toBe(429);
   expect(stopped.headers.get("retry-after")).toBe(String(86400 - nowSeconds() % 86400));

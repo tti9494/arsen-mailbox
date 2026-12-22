@@ -1,0 +1,192 @@
+/* ==========================================================================
+   ARSEN AI 공통 디자인 토큰 · 초안 v0.1 (2026-11-29)
+   - 구조: :root / [data-theme="light"] = 라이트(기본, 따뜻한 종이 톤)
+           [data-theme="dark"]          = 다크(순수 차콜)
+           prefers-color-scheme: dark    = 사용자가 테마를 고르지 않았을 때만 다크
+   - tokens.json 과 1:1 대응
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* ---- 색: 배경·면 ---- */
+  --bg-canvas: #F6F4EF;          /* 화면 바탕(종이 톤) */
+  --bg-surface: #FFFFFF;         /* 카드·표·입력 면 */
+  --bg-subtle: #FBF9F4;          /* 보조 면·표 머리·코드 */
+  --bg-sidebar: #FBF9F4;         /* 1차 사이드바(1px 경계로 구분) */
+
+  /* ---- 색: 경계 ---- */
+  --border-subtle: #E3DFD6;      /* 기본 1px 경계 */
+  --border-strong: #CFC9BC;      /* 입력·보조 버튼 테두리, 강조 구분 */
+
+  /* ---- 색: 글자 ---- */
+  --text-primary: #1F2328;       /* 본문 · canvas 대비 14.4:1 */
+  --text-secondary: #646A73;     /* 보조 본문 · canvas 5.0:1 / surface 5.4:1 */
+  --text-muted: #7A8088;         /* 메타·비활성 전용 · canvas 3.6:1 (필수 정보 금지) */
+
+  /* ---- 색: 브랜드 강조(단일) ---- */
+  --accent: #2C5270;             /* 스틸 블루 · 승인 런처 버튼 #315574 계승, 흰 글자 8.2:1 */
+  --accent-hover: #213F57;
+  --accent-soft: #EBF2F7;        /* 선택 행·활성 메뉴 바탕 */
+  --accent-ink: #FFFFFF;         /* accent 위 글자 */
+
+  /* ---- 색: 상태(상태 표시에만 사용, 글자 병기 필수) ---- */
+  --status-ok: #2F6B4F;
+  --status-ok-soft: #E8F2EC;
+  --status-warn: #8A5A12;
+  --status-warn-soft: #FBF1DE;
+  --status-danger: #A23B32;
+  --status-danger-soft: #F8E7E4;
+
+  /* ---- 그림자(팝오버·모달에만) ---- */
+  --shadow-none: none;
+  --shadow-popover: 0 4px 16px rgba(31, 35, 40, 0.08);
+  --shadow-modal: 0 12px 40px rgba(31, 35, 40, 0.16);
+  --scrim: rgba(31, 35, 40, 0.44);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: #141619;
+  --bg-surface: #1C1F24;
+  --bg-subtle: #181B1F;
+  --bg-sidebar: #181B1F;
+
+  --border-subtle: #2B3038;
+  --border-strong: #3A414B;
+
+  --text-primary: #ECEAE4;       /* canvas 대비 15.1:1 */
+  --text-secondary: #9AA0A8;     /* canvas 6.9:1 / surface 6.3:1 */
+  --text-muted: #7C828A;         /* 메타·비활성 전용 */
+
+  --accent: #7FB0D4;             /* canvas 대비 7.8:1 */
+  --accent-hover: #9BC4E2;
+  --accent-soft: #1E2C38;
+  --accent-ink: #10202C;         /* accent 위 글자 7.2:1 */
+
+  --status-ok: #7CC29A;
+  --status-ok-soft: #1C2E25;
+  --status-warn: #E0B061;
+  --status-warn-soft: #33291A;
+  --status-danger: #E8867C;
+  --status-danger-soft: #3A2220;
+
+  --shadow-none: none;
+  --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.40);
+  --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --scrim: rgba(0, 0, 0, 0.60);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg-canvas: #141619;
+    --bg-surface: #1C1F24;
+    --bg-subtle: #181B1F;
+    --bg-sidebar: #181B1F;
+    --border-subtle: #2B3038;
+    --border-strong: #3A414B;
+    --text-primary: #ECEAE4;
+    --text-secondary: #9AA0A8;
+    --text-muted: #7C828A;
+    --accent: #7FB0D4;
+    --accent-hover: #9BC4E2;
+    --accent-soft: #1E2C38;
+    --accent-ink: #10202C;
+    --status-ok: #7CC29A;
+    --status-ok-soft: #1C2E25;
+    --status-warn: #E0B061;
+    --status-warn-soft: #33291A;
+    --status-danger: #E8867C;
+    --status-danger-soft: #3A2220;
+    --shadow-none: none;
+    --shadow-popover: 0 4px 16px rgba(0, 0, 0, 0.40);
+    --shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.55);
+    --scrim: rgba(0, 0, 0, 0.60);
+  }
+}
+
+/* ---- 테마 무관 토큰 ---- */
+:root {
+  /* 타이포: 제목·본문·모노 메타 3단 위계 */
+  --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --text-display: 40px;          /* 공개 소개형 첫 제목만 */
+  --text-h1: 28px;               /* 화면 제목 (모바일 24px 권장) */
+  --text-h2: 20px;               /* 구역 제목 */
+  --text-body: 15px;
+  --text-sm: 13px;
+  --text-meta: 12px;             /* 모노 메타·라벨 */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-bold: 700;            /* 800·900 사용 안 함 */
+  --leading-tight: 1.25;
+  --leading-body: 1.6;
+  --measure-reading: 68ch;
+
+  /* 레이아웃·셸 */
+  --sidebar-w: 220px;            /* 1차 사이드바 */
+  --sidebar-w-collapsed: 64px;   /* 접힌 아이콘 레일 */
+  --subpanel-w: 248px;           /* 2단 작업형(우편함) 방·참가자 보조 패널 */
+  --topbar-h: 56px;              /* 작업형 PC 상단 컨텍스트 바 */
+  --topbar-h-public: 60px;       /* 공개 소개·문서형 단일 상단바 */
+  --topbar-h-mobile: 52px;       /* 모바일 단일 줄 상단바 */
+  --bottom-tab-h: 56px;          /* 모바일 하단 탭 */
+  --touch-min: 44px;             /* 최소 터치 높이 */
+  --control-h: 40px;             /* PC 버튼·입력 높이 */
+  --control-h-touch: 44px;       /* 모바일·주요 동작 높이 */
+  --container-max: 1280px;
+  --bp-mobile: 860px;            /* 이하에서 서랍 + 하단 탭 (CSS 변수는 미디어쿼리에 직접 못 씀: 참고값) */
+
+  /* 간격(4px 단위) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-9: 36px;
+  --space-10: 40px;
+  --space-11: 44px;
+  --space-12: 48px;
+
+  /* 반경 */
+  --radius-sm: 6px;              /* 태그·작은 입력 */
+  --radius-control: 8px;         /* 버튼·입력·탭 */
+  --radius-md: 10px;             /* 카드 */
+  --radius-lg: 14px;             /* 패널·모달 */
+  --radius-pill: 999px;          /* 필터 칩·상태 배지에만 (주요 버튼 금지) */
+
+  /* 모션: 상태 전환에만 */
+  --dur-fast: 120ms;
+  --dur-base: 180ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* 팝업 · 모달 · 시트 · 토스트 */
+  --modal-w-sm: 440px;           /* 확인·위험 삭제 모달 */
+  --modal-w-md: 560px;           /* 기본 폼·설정 모달 */
+  --modal-w-lg: 760px;           /* 상세·비교·미리보기 모달 */
+  --modal-pad: 20px;
+  --sheet-max-h: 85vh;           /* 모바일 하단 시트 최대 높이 */
+  --toast-max-w: 380px;          /* 우하단(PC)·상단(모바일) 알림 토스트 */
+
+  /* Z-index 계층 */
+  --z-base: 0;
+  --z-sticky: 100;               /* 상단바 */
+  --z-sidebar: 200;              /* 고정 사이드바·하단 탭 */
+  --z-scrim: 300;                /* 서랍 배경 */
+  --z-drawer: 310;               /* 모바일 서랍 */
+  --z-modal: 400;                /* 라이트박스·대화상자 */
+  --z-toast: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+  }
+}

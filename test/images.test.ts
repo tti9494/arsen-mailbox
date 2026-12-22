@@ -76,6 +76,68 @@ const getId = async (response: Response) => {
   return result.id!;
 };
 
+it("requires a pending human call for binary and JSON assistant image sends when reply automation is off", async () => {
+  const { space, room, owner, first } = await fixture();
+  try {
+    const roomPath = "/api/rooms/" + room;
+    const contentType = { "content-type": "application/json" };
+    const save = await call(roomPath, { method: "PATCH", key: owner, headers: contentType,
+      body: JSON.stringify({ assistant_auto_reply: false }) });
+    expect(save.status).toBe(200);
+    const binary = "/r/" + room + "/image";
+    const jsonReply = (reply?: number) => call("/r/" + room + "/send", {
+      method: "POST", key: first.key, headers: contentType,
+      body: JSON.stringify({ image_type: "image/webp", image_base64: WEBP, reply_to: reply }),
+    });
+    for (const refused of [await publish(binary, first.key), await jsonReply()]) {
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toEqual({ error: "assistant_reply_required" });
+    }
+    const ask = await getId(await call(roomPath + "/messages", {
+      method: "POST", key: owner, headers: contentType, body: JSON.stringify({ text: "@테스트 0 그림 요청" }),
+    }));
+    const answer = await getId(await jsonReply(ask));
+    const found = await call(binary + "/" + answer, { key: first.key });
+    expect(found.status).toBe(200);
+    const duplicate = await publish(binary + "?reply_to=" + ask, first.key);
+    expect(duplicate.status).toBe(409);
+  } finally {
+    await db.prepare("DELETE FROM spaces WHERE id=?").bind(space).run();
+  }
+});
+
+it("pauses existing image downloads, both upload formats and owner relays until the same key resumes", async () => {
+  const { space, room, owner, first } = await fixture();
+  try {
+    const api = "/api/rooms/" + room;
+    const legacy = "/r/" + room;
+    const toggle = (enabled: boolean) => call(api + "/participants/" + first.id, {
+      method: "PATCH", key: owner, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ assistant_enabled: enabled }),
+    });
+    const id = await getId(await publish(api + "/image", first.key, "처음 첨부"));
+    const size = () => db.prepare("SELECT count(*) AS n FROM message_images WHERE room_id=?").bind(room).first("n");
+    expect((await toggle(false)).status).toBe(200);
+    for (const prefix of [api, legacy]) {
+      expect((await call(prefix + "/image/" + id, { key: first.key })).status).toBe(403);
+      expect((await publish(prefix + "/image", first.key, "중단된 첨부")).status).toBe(403);
+    }
+    expect((await call(legacy + "/send", { method: "POST", key: first.key, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ image_type: "image/webp", image_base64: WEBP }) })).status).toBe(403);
+    expect((await call(api + "/image", { method: "POST", key: owner, body: png().buffer as ArrayBuffer,
+      headers: { "content-type": "image/png", "x-mailbox-relayed-for": first.id } })).status).toBe(404);
+    expect(await size()).toBe(1);
+    expect((await toggle(true)).status).toBe(200);
+    const download = await call(legacy + "/image/" + id, { key: first.key });
+    expect(download.status).toBe(200);
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(png());
+    await getId(await publish(api + "/image", first.key, "재개 후 첨부"));
+    expect(await size()).toBe(2);
+  } finally {
+    await db.prepare("DELETE FROM spaces WHERE id=?").bind(space).run();
+  }
+});
+
 it("strips PNG and JPEG metadata and accepts static WebP", () => {
   const original = png();
   const tagged = join(original.subarray(0, 33),
@@ -332,4 +394,64 @@ it("advances rather than bouncing at cooldown when the new human post is behind 
   expect(secondData.messages.at(-1)?.text).toBe("페이지 너머 사람 글");
   expect(secondData.more).toBe(false);
   expect((await read()).status).toBe(429);
+});
+
+it("checks retained room membership for scoped image reads even before maintenance purges the bytes", async () => {
+  const { room, space, owner } = await fixture();
+  const issue = await call(`/api/rooms/${room}/participants`, { method: "POST", key: owner,
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Scoped image reader", kind: "assistant", agent_scope: "read" }) });
+  expect(issue.status).toBe(200);
+  const { key } = await issue.json<{ key: string }>();
+  const id = await getId(await publish(`/api/rooms/${room}/image`, owner));
+  const read = () => call(`/api/rooms/${room}/image/${id}`, { key, headers: { "x-mailbox-agent": "1" } });
+  expect((await read()).status).toBe(200);
+  await db.prepare("UPDATE messages SET created_at=unixepoch()-86400*60 WHERE id=?").bind(id).run();
+  expect((await read()).status).toBe(404);
+  expect(await db.prepare("SELECT bytes FROM message_images WHERE owner_id=? AND message_id=?").bind(space, id).first("bytes")).toBe(png().length);
+});
+
+it("seals scoped text and image captions and fails closed with an unavailable body key", async () => {
+  const { room, owner } = await fixture();
+  const path = "/api/rooms/" + room;
+  const issue = await call(path + "/participants", { method: "POST", key: owner,
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "SealedAgent", kind: "assistant", agent_scope: "attach" }) });
+  expect(issue.status).toBe(200);
+  const { key, participant_id } = await issue.json<{ key: string; participant_id: string }>();
+  const headers = { "x-mailbox-agent": "1", "content-type": "application/json" };
+  async function ask(text: string) {
+    return getId(await call(path + "/messages", { method: "POST", key: owner, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ text }) }));
+  }
+  const write = (reply_to: number, text: string, settings = {}) => call(path + "/messages",
+    { method: "POST", key, headers, settings, body: JSON.stringify({ reply_to, text }) });
+  const textParent = await ask("@SealedAgent check text");
+  const pngParent = await ask("@SealedAgent check image");
+  const missing = { BODY_KEYRING: "" };
+  expect((await write(textParent, "no plaintext fallback", missing)).status).toBe(503);
+  const reply = await getId(await write(textParent, "Synthetic sealed reply"));
+  const attach = (settings = {}) => call(path + "/image?reply_to=" + pngParent, { method: "POST", key, settings,
+    headers: { ...headers, "content-type": "image/png", "x-mailbox-text": encodeURIComponent("Synthetic sealed caption") },
+    body: png().buffer as ArrayBuffer });
+  expect((await attach(missing)).status).toBe(503);
+  const image = await getId(await attach());
+  const { results } = await db.prepare("SELECT id,body,body_seal FROM messages WHERE participant_id=? ORDER BY id")
+    .bind(participant_id).all<{ id: number; body: string; body_seal: string }>();
+  expect(results.map(r => r.id)).toEqual([reply, image]);
+  for (const r of results) {
+    expect(r.body).toBe("");
+    expect(r.body_seal).toMatch(/^gcm1\./);
+    expect(r.body_seal).not.toContain("Synthetic");
+  }
+  const feed = (settings = {}) => call(path + "/messages?since=0", { key, headers, settings });
+  expect((await feed(missing)).status).toBe(503);
+  expect(await db.prepare("SELECT last_read_id FROM participants WHERE id=?").bind(participant_id).first("last_read_id")).toBe(0);
+  const page = await feed();
+  expect(page.status).toBe(200);
+  const { messages } = await page.json<{ messages: { id: number; text: string }[] }>();
+  expect(messages.find(m => m.id === reply)?.text).toBe("Synthetic sealed reply");
+  expect(messages.find(m => m.id === image)?.text).toBe("Synthetic sealed caption");
+  expect(messages.some(m => "body_seal" in m || "body_hash" in m)).toBe(false);
+  const bytes = await call(path + "/image/" + image, { key, headers });
+  expect(bytes.status).toBe(200);
+  expect(new Uint8Array(await bytes.arrayBuffer())).toEqual(png());
 });

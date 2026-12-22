@@ -1,0 +1,2 @@
+[data-store-skin="gureumsongi-study"] .chat-pane .empty-state::before, .chat-pane[data-store-skin="gureumsongi-study"] .empty-state::before {
+  content:""; display:block; margin:0 auto 8px; width:64px;height:64px;background:center/contain no-repeat url("/assets/packs/gureumsongi-study/gureum-wave.webp"); }

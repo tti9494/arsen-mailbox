@@ -1,0 +1,155 @@
+/* 731·733: 통합 계정 로그인 화면(/account)을 우편함 첫 화면과 같은 모양으로, 이름은 ARSEN AI로 보인다.
+ * 이 파일은 /account 한 화면에만 연결된다(body.account-home).
+ * 카카오·Google 버튼 색은 각 사 공식 가이드 값이며 테마 토큰을 쓰지 않는다. */
+
+/* 733: 색은 우편함 첫 화면과 같은 테마 토큰(시스템·밝게·종이·어둡게)을 그대로 쓴다. */
+
+body.account-home {
+  background: var(--bg);
+  color: var(--text);
+}
+.account-home .brand-lockup {
+  font-size: 17px;
+  font-weight: 700;
+  min-height: 44px;
+}
+.account-home .brand-lockup img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+}
+
+/* 로그인 전: 우편함 첫 화면의 카드(hero-card)와 같은 면·선·모서리, 가운데 좁은 한 열 */
+.account-home:not(.account-signed-in) .account-page {
+  max-width: 28rem;
+  margin-block: clamp(1rem, 6vh, 4rem);
+  padding: clamp(24px, 5vw, 40px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  flex: none;
+  min-height: 0;
+  justify-content: flex-start;
+}
+@media (max-width: 480px) {
+  .account-home:not(.account-signed-in) .account-page {
+    width: auto;
+    margin-inline: 0;
+    padding: 24px 20px;
+  }
+}
+.account-home:not(.account-signed-in) .account-page h1 {
+  font-size: clamp(26px, 1.6vw + 18px, 34px);
+  line-height: 1.25;
+  margin: 12px 0 0;
+}
+.account-mascot { display: block; align-self: flex-start; }
+.account-home.account-signed-in .account-mascot { display: none; }
+.account-sub {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.account-home:not(.account-signed-in) .account-page [role="status"]:empty {
+  display: none;
+}
+
+
+.social-login {
+  display: grid;
+  gap: 12px;
+  margin: 28px 0 8px;
+}
+.social-btn {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  cursor: pointer;
+  transition: background-color 0.12s, box-shadow 0.12s;
+}
+.social-btn-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.social-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+[aria-busy="true"] .social-btn {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+/* 카카오 공식: 컨테이너 #FEE500, 심볼 #000000, 레이블 #000000 85%, radius 12px */
+.social-btn--kakao {
+  background: #FEE500;
+  color: rgba(0, 0, 0, 0.85);
+}
+.social-btn--kakao:hover {
+  box-shadow: inset 0 0 0 100px rgba(0, 0, 0, 0.04);
+}
+
+/* Google 공식: Light #FFFFFF / #747775 1px / #1F1F1F, Dark #131314 / #8E918F 1px / #E3E3E3 */
+.social-btn--google {
+  background: #FFFFFF;
+  border-color: #747775;
+  color: #1F1F1F;
+}
+.social-btn--google:hover {
+  box-shadow: inset 0 0 0 100px rgba(31, 31, 31, 0.06);
+}
+:root[data-theme="dark"] .social-btn--google {
+  background: #131314;
+  border-color: #8E918F;
+  color: #E3E3E3;
+}
+:root[data-theme="dark"] .social-btn--google:hover {
+  box-shadow: inset 0 0 0 100px rgba(227, 227, 227, 0.08);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .social-btn--google {
+    background: #131314;
+    border-color: #8E918F;
+    color: #E3E3E3;
+  }
+  :root:not([data-theme="light"]) .social-btn--google:hover {
+    box-shadow: inset 0 0 0 100px rgba(227, 227, 227, 0.08);
+  }
+}
+
+.account-key-only {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 16px 0 0;
+}
+.account-key-only::before,
+.account-key-only::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.account-key-only a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+  text-underline-offset: 0.2em;
+}
+.account-key-only a:hover {
+  color: var(--text);
+}
+

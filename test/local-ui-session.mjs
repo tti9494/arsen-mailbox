@@ -23,15 +23,16 @@ const hasKey = (expected) => page.evaluate(
   async (key) => (await import("/js/keystore.js?v=2.3.0")).getSpaceKey() === key, expected,
 );
 const openFirstRoom = async () => {
+  await click("방 목록으로");
   await wait(".room-card");
-  await page.evaluate(() => { document.querySelector(".room-card").click(); });
+  await page.click(".room-card");
 };
 const openSettings = async (replaceOpener = false) => {
   await click("방 목록으로");
   await click("설정 열기");
   if (replaceOpener) {
     await page.evaluate(() => {
-      const opener = document.querySelector('.rooms-pane [aria-label="설정 열기"]');
+      const opener = document.querySelector("#rooms-drawer-toggle");
       opener.replaceWith(opener.cloneNode(true));
     });
   }
@@ -39,7 +40,8 @@ const openSettings = async (replaceOpener = false) => {
   await wait("#settings-heading");
 };
 const pasteKey = async (key) => {
-  await click("이미 있어요 (열쇠·복구)");
+  await click("공간 열쇠로 열기");
+  await click("복구 코드 사용"); // 760: reaches the same paste form
   await page.fill("#paste-key-link", key);
   await click("공간 열기");
 };
@@ -55,11 +57,15 @@ const assertSecondSpace = async (key) => {
   );
   assert.ok(await hasKey(key), "the new space still owns the tab");
   const view = await page.evaluate(() => ({
-    pane: document.querySelector(".app-shell")?.dataset.mobilePane,
+    pane: document.querySelector(".workspace-bottom [aria-current='page']")?.dataset.mailboxView,
+    heading: document.querySelector("#owner-room-heading")?.textContent,
+    otherViewOpen: !!document.querySelector(".room-dashboard:not([hidden]), #rooms-drawer[open], #settings-heading"),
     rooms: [...document.querySelectorAll(".room-card-name")].map((room) => room.textContent),
     oldContent: document.getElementById("app-root").textContent.includes("이전 공간"),
   }));
-  assert.equal(view.pane, "rooms", "no settings or chat pane carried into the new space");
+  assert.equal(view.pane, "chat", "the new space opens its conversation");
+  assert.equal(view.heading, "다음 공간 방");
+  assert.equal(view.otherViewOpen, false, "no previous panel carried into the new space");
   assert.deepEqual(view.rooms, ["다음 공간 방"]);
   assert.equal(view.oldContent, false, "no old text in the rendered app, including hidden panes");
 };
@@ -104,7 +110,7 @@ await openFirstRoom();
 await waitText("이전 공간 첫 글입니다.");
 await openSettings(true);
 await holdResponse("POST", "/api/me/rotate");
-await click("공간 키 재발급");
+await click("공간 열쇠 재발급");
 await click("한 번 더 누르면 이전 공간 열쇠 즉시 무효화 및 재발급");
 await waitHold();
 const rotated = await page.evaluate(() => window.localSessionHold.status === 200 && window.localSessionHold.body.key);
@@ -117,9 +123,7 @@ await assertSecondSpace(b.key);
 await api("/api/me", "GET", rotated);
 console.log("PASS close in this tab and discard the old space's delayed key");
 
-await click("설정 열기");
-await click("공간 열쇠·복구 설정 화면으로 이동");
-await wait("#settings-heading");
+await openSettings();
 await click("이 탭에서 열쇠 닫기");
 await pasteKey(rotated);
 await openFirstRoom();

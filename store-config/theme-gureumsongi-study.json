@@ -1,0 +1,177 @@
+{
+  "schema_version": "1.0",
+  "id": "gureumsongi-study",
+  "kind": "theme",
+  "version": "1.0.0",
+  "name": "구름송이 서재",
+  "summary": "크림 종이 바탕에 구름송이의 잉크 남색과 청록 단추 색을 담은 무료 기본 테마",
+  "creator": {
+    "id": "arsen-official",
+    "display_name": "아르센",
+    "official": true
+  },
+  "pricing": {
+    "tier": "free",
+    "price_krw": 0,
+    "currency": "KRW",
+    "trial_preview": "fake_room_only"
+  },
+  "compatibility": {
+    "min_mailbox_version": "2.11.0",
+    "max_mailbox_version": null,
+    "required_capabilities": [
+      "chat_skin_tokens_v1",
+      "character_slots_v1"
+    ],
+    "fallback_skin": "arsen"
+  },
+  "rights": {
+    "asset_license": "ARSEN Brand Official Theme License (우편함 내 무료 적용)",
+    "commercial_allowed": false,
+    "fonts": [
+      { "name": "Pretendard", "license": "SIL Open Font License 1.1" }
+    ],
+    "ai_disclosure": {
+      "used": true,
+      "tools": ["ARSEN 공식 구름송이 캐릭터 시트 기반 파츠"],
+      "human_contribution": "구름송이 브랜드 기준 색(#252649, #F4E3C9, #56A7A8, #EFAB97), 외알안경 좌우 고정 규칙, 우편함 라이트/다크 WCAG AA 토큰 설계 및 문구 검수",
+      "verified_at": "2026-11-26"
+    },
+    "sunset_policy": "existing_buyers_retain_access"
+  },
+  "security": {
+    "executable_code": false,
+    "raw_css": false,
+    "external_network": false,
+    "message_body_access": "none",
+    "key_access": "none"
+  },
+  "preview": {
+    "room_title": "주말 독서 모임 방 (미리보기)",
+    "sample_messages": [
+      {
+        "sender_name": "민지",
+        "role": "other",
+        "text": "이번 주 모임 장소, 서점 옆 조용한 카페로 잡아둘까요?",
+        "card_style": "none"
+      },
+      {
+        "sender_name": "클로드 비서",
+        "role": "assistant",
+        "text": "지난주에 나왔던 조건 두 가지(콘센트·6명 자리)에 맞아요. 시간만 오후 2시로 정하면 안내문 초안을 써 둘게요.",
+        "card_style": "none"
+      },
+      {
+        "sender_name": "나",
+        "role": "mine",
+        "text": "좋아요! 오후 2시로 확정하고 공지 초안 부탁해요.",
+        "card_style": "none"
+      }
+    ]
+  },
+  "theme": {
+    "skin_id": "gureumsongi-study",
+    "tokens": {
+      "light": {
+        "--chat-canvas-bg": "#F4EFE6",
+        "--chat-canvas-ink": "#252649",
+        "--chat-canvas-muted": "#565874",
+        "--chat-canvas-line": "#DFD6C5",
+        "--chat-topbar-bg": "#FAF6EE",
+        "--chat-topbar-line": "#E3DAC9",
+        "--chat-strip-bg": "#ECE4D6",
+        "--chat-strip-ink": "#4A4C69",
+        "--chat-composer-bg": "#FAF6EE",
+        "--chat-composer-input-bg": "#F4EFE6",
+        "--chat-composer-line": "#C8BFA9",
+        "--chat-bubble-other-bg": "#FAF6EE",
+        "--chat-bubble-other-border": "#E1D7C4",
+        "--chat-bubble-other-ink": "#252649",
+        "--chat-bubble-other-muted": "#565874",
+        "--chat-bubble-other-divider": "#DFD6C5",
+        "--chat-bubble-mine-bg": "#E1EFEF",
+        "--chat-bubble-mine-border": "#B5D5D5",
+        "--chat-bubble-mine-ink": "#193236",
+        "--chat-bubble-mine-muted": "#2E565A",
+        "--chat-bubble-mine-divider": "#B5D5D5",
+        "--chat-code-other-bg": "#ECE4D6",
+        "--chat-code-other-border": "#D7CCB7",
+        "--chat-code-other-ink": "#252649",
+        "--chat-code-mine-bg": "#CFE4E4",
+        "--chat-code-mine-border": "#96C2C3",
+        "--chat-code-mine-ink": "#152A2D",
+        "--chat-chip-mine-bg": "#FAF6EE",
+        "--chat-chip-mine-border": "#3B7B7D",
+        "--chat-chip-mine-ink": "#224E50"
+      },
+      "dark": {
+        "--chat-canvas-bg": "#17182B",
+        "--chat-canvas-ink": "#F2E8D8",
+        "--chat-canvas-muted": "#B0AFC7",
+        "--chat-canvas-line": "#2F3252",
+        "--chat-topbar-bg": "#1E2036",
+        "--chat-topbar-line": "#323557",
+        "--chat-strip-bg": "#252845",
+        "--chat-strip-ink": "#C7C5DC",
+        "--chat-composer-bg": "#1E2036",
+        "--chat-composer-input-bg": "#151627",
+        "--chat-composer-line": "#464A73",
+        "--chat-bubble-other-bg": "#22243E",
+        "--chat-bubble-other-border": "#373B60",
+        "--chat-bubble-other-ink": "#F2E8D8",
+        "--chat-bubble-other-muted": "#B4B3CA",
+        "--chat-bubble-other-divider": "#373B60",
+        "--chat-bubble-mine-bg": "#1E3A3E",
+        "--chat-bubble-mine-border": "#3E7577",
+        "--chat-bubble-mine-ink": "#EAF5F5",
+        "--chat-bubble-mine-muted": "#A9D5D6",
+        "--chat-bubble-mine-divider": "#356466",
+        "--chat-code-other-bg": "#1A1C31",
+        "--chat-code-other-border": "#393D63",
+        "--chat-code-other-ink": "#F2E8D8",
+        "--chat-code-mine-bg": "#172E31",
+        "--chat-code-mine-border": "#3A6D6F",
+        "--chat-code-mine-ink": "#EAF5F5",
+        "--chat-chip-mine-bg": "#1B3236",
+        "--chat-chip-mine-border": "#6BB7B8",
+        "--chat-chip-mine-ink": "#D6EFEF"
+      }
+    },
+    "accent_dot": {
+      "light": "#EFAB97",
+      "dark": "#D9937F"
+    },
+    "character_slots": {
+      "empty_room_guide": {
+        "asset": "/assets/packs/gureumsongi-study/gureum-wave.webp",
+        "alt": "인사하는 구름송이",
+        "size_px": 64,
+        "motion": "fade_once",
+        "caption": "방이 아직 비어 있어요. 오늘 나눌 이야기를 먼저 적어 보세요.",
+        "allow_horizontal_flip": false
+      },
+      "store_preview_badge": {
+        "asset": "/assets/packs/gureumsongi-study/gureum-front.webp",
+        "alt": "정면을 바라보는 구름송이",
+        "size_px": 48,
+        "motion": "calm_blink",
+        "caption": "구름송이 서재로 방 분위기를 바꿔 볼까요?",
+        "allow_horizontal_flip": false
+      },
+      "skin_swatch_emblem": {
+        "asset": "/assets/packs/gureumsongi-study/gureum-emblem.webp",
+        "alt": "구름송이 작은 아이콘",
+        "size_px": 24,
+        "motion": "none",
+        "allow_horizontal_flip": false
+      },
+      "avatar_preset_optin": {
+        "asset": "/assets/packs/gureumsongi-study/gureum-avatar.webp",
+        "alt": "구름송이 프로필 이미지",
+        "size_px": 36,
+        "motion": "none",
+        "allow_horizontal_flip": false
+      }
+    }
+  }
+}

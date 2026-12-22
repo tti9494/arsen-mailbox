@@ -1,0 +1,9 @@
+.theme-store { width:min(100% - 32px,960px); margin:0 auto; padding:28px 0 40px; }
+.theme-store h1 { margin:18px 0 4px; font-size:clamp(28px,5vw,44px); }
+.theme-store h2 { margin:14px 0 3px; }
+.theme-store #cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(125px,1fr)); gap:6px; margin:16px 0; }
+.theme-store #cards button { min-height:40px; }
+.theme-store [aria-pressed=true] { outline:2px solid var(--accent); outline-offset:-2px; background:var(--surface); }
+.theme-store #preview { height:clamp(185px,42vh,420px); }
+.theme-store form,.theme-store #target:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.theme-store #key,.theme-store select { max-width:100%; font:inherit; }

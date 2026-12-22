@@ -32,7 +32,7 @@ export function isAuthRefusal(err) {
 
 export async function apiRequest(
   path,
-  { method = "GET", body = undefined, spaceKey = null, participantKey = null, image, caption, relayedFor, asBlob } = {},
+  { method = "GET", body = undefined, spaceKey = null, participantKey = null, image, caption, relayedFor, asBlob, feedbackKey, feedbackRoom } = {},
 ) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     throw new ApiError("offline", 0, null, false);
@@ -49,6 +49,11 @@ export async function apiRequest(
   } else if (participantKey) {
     headers.set("x-mailbox-key", participantKey);
   }
+
+  const attachmentReceipt = path === "/api/feedback" && method === "POST" && feedbackKey && typeof body?.image_base64 === "string";
+  if (attachmentReceipt) headers.set("x-mailbox-feedback-receipt", "1");
+  if (feedbackKey) headers.set("x-mailbox-feedback-key", feedbackKey);
+  if (feedbackRoom) headers.set("x-mailbox-feedback-room", feedbackRoom);
 
   let serialized;
   if (image instanceof Blob && method === "POST") {
@@ -67,7 +72,7 @@ export async function apiRequest(
       method,
       headers,
       body: serialized,
-      credentials: "omit",
+      credentials: path === "/api/spaces" || /^\/api\/room-store\/rooms(?:\/[\w-]+\/settings)?$/.test(path) ? "same-origin" : "omit",
       cache: "no-store",
       redirect: "error",
       referrerPolicy: "no-referrer",
@@ -93,6 +98,9 @@ export async function apiRequest(
     data = null;
   }
 
+  if (attachmentReceipt && res.status === 429 && data?.received === true && Number.isSafeInteger(data.id) && data.id > 0 &&
+      data.attachment?.stored === false && data.attachment.status === 429 &&
+      ["feedback_daily", "feedback_storage", "site_daily", "site_storage"].includes(data.attachment.reason)) return data;
   if (!res.ok) {
     const fallbackCode =
       res.status === 401
@@ -108,11 +116,14 @@ export async function apiRequest(
                 : "invalid";
 
     const imageScopes = ["site_storage", "space_storage", "site_daily", "space_daily", "participant_minute"];
-    const code = statusDefinitive
+    const expiredEnrollment = path === "/api/spaces" && res.status === 401 && data?.error === "expired_account_session";
+    const inviteError = res.status === 403 && path === "/api/invites/join" &&
+      ["human_verification_failed", "invite_unavailable"].includes(data?.error);
+    const code = expiredEnrollment || inviteError ? data.error : statusDefinitive
       ? res.status === 401
         ? "unauthorized"
         : "forbidden"
-      : data?.error === "quota" && ["service_day", "space_day", "space_operation", "space_posts"].includes(data.scope)
+      : data?.error === "quota" && ["service_day", "space_day", "space_operation", "space_posts", "space_rooms", "room_seats"].includes(data.scope)
         ? data.scope + "_quota"
       : ["quota", "rate_limited"].includes(data?.error) && imageScopes.includes(data.scope)
         ? "image_" + data.scope

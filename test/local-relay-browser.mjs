@@ -28,6 +28,10 @@ const dismiss = () => page.click(`${sheet} button[aria-label="창 닫기"]`);
 await page.cdp("Network.enable");
 await page.cdp("Network.setBlockedURLs", { urls: ["https://*"] });
 const { identifier } = await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: `(${(manualId) => {
+  // The first-visit news popup is covered by local-whats-new-browser.mjs. Hide it for today so it cannot cover this flow.
+  const day = new Date();
+  localStorage.setItem("arsen-mailbox-whats-new", JSON.stringify({ seen: [],
+    mutedOn: [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((n) => String(n).padStart(2, "0")).join("-") }));
   const [images, mode] = new URLSearchParams(location.search).get("relay-fixture")?.split("/") ?? [];
   if (!mode) return;
   const seat = (id, name, ai_type, delivery, status = "connected") => ({

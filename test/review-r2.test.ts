@@ -2,7 +2,7 @@
 // Each P1 case reproduces the reviewer's steps; these failed on f1e35c2 and pass after the r2 fixes.
 
 import { env, SELF } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { sha256hex } from "../src/app";
 import { LIMITS } from "../src/policy";
 
@@ -51,6 +51,7 @@ beforeEach(async () => {
   await env.DB.exec("DELETE FROM rate_hits");
   await env.DB.exec("DELETE FROM mailbox_meta"); // epoch floor from other tests
 });
+afterEach(() => vi.restoreAllMocks());
 
 // ---- P1-1: rotating the owner key keeps the owner's rooms -------------------------------------------------
 describe("P1-1 owner key rotation", () => {
@@ -225,6 +226,7 @@ describe("P2 fixes", () => {
   });
 
   it("refused requests over the limit stop writing rate rows", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(Math.floor(Date.now() / 60_000) * 60_000 + 15_000);
     const roomId = await makeRoom(env, env.TEST_OWNER_KEY);
     const p = await addMember(env, env.TEST_OWNER_KEY, roomId, "부이1");
     const [reads] = LIMITS.read;

@@ -1,0 +1,22 @@
+@font-face{font-family:"Gowun Batang";src:url("/fonts/GowunBatang-Bold.ttf") format("truetype");font-weight:700;font-display:swap}
+
+/* The mailbox's older subset is registered under the name Pretendard. */
+@font-face {
+  font-family: "Pretendard Variable";
+  src: url("/fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+body, body.design-public {
+  --font-sans: "Pretendard Variable", system-ui, sans-serif;
+}
+
+body, body.design-public, dialog, body :is(button, input, textarea, select),
+body.design-public :is(button, input, textarea, select) {
+  font-family: "Pretendard Variable", system-ui, sans-serif;
+}
+
+h1, h2, h3, h4, h5, h6, .pane-title {
+  font-family: "Gowun Batang", serif;
+}

@@ -1,0 +1,58 @@
+# 827: headers for the static files the asset layer answers without the Worker (wrangler.example.jsonc run_worker_first).
+# The Worker used to put these on every file. test/static-routing-827.test.ts checks that every file the Worker no
+# longer sees is covered below.
+#
+# The asset layer also applies this file to what the Worker fetches through its ASSETS binding (documents).
+# The Worker then sets its own value for every header in the first block, so those responses are unchanged. The
+# transport header is kept out of that block for the same reason: on documents only the Worker decides it.
+
+# Security headers the Worker used to add (app.ts SECURITY_HEADERS).
+# The policy is for a file opened as a document (an SVG, say): nothing may run or load except same-origin pictures,
+# styles and fonts. It is narrower than the old asset policy, which allowed same-origin scripts.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow, noarchive
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+
+# Caching and transport, per static folder.
+# No file name here carries a content hash: scripts, styles and pictures are edited in place under the same name
+# (the "?v=" queries are only hints), so they are revalidated on every use. A revalidation is answered by the asset
+# layer (304) and is not a Worker call. Documents stay no-store (set by the Worker).
+# Strict-Transport-Security repeats what the Worker adds on the public host (app.ts fetch).
+/js/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/css/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/space/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/assets/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/icons/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/store/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/public346/*
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/manifest.webmanifest
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+/whats-new.json
+  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=15552000
+
+# Font files change almost never and a stale one cannot break a screen: one week.
+/fonts/*
+  Cache-Control: public, max-age=604800
+  Strict-Transport-Security: max-age=15552000
+/public346/fonts/*
+  ! Cache-Control
+  Cache-Control: public, max-age=604800

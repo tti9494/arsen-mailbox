@@ -1,3 +1,5 @@
+// Capability version of this build. The public release history advances at rollout.
+export const MAILBOX_FEATURE_VERSION = "2.11.0";
 export const BRAND = "아르센 우편함";
 export const SPACE_LIMITS = {
   rooms: 5,
@@ -9,9 +11,9 @@ export const SPACE_LIMITS = {
   assistant_read_seconds: 30,
   signups_per_ip_day: 3,
   d1_writes_per_day: 100_000,
-  signup_stop_writes: 60_000,
+  signup_stop_writes: 84_000,
 } as const;
 export const MAX_ROOMS = 30;
-// 600 regular posts reserve 16,800 points of the default 24,000 space budget.
+// 600 plain posts reserve 16,800 points against the default 26,000 space budget.
 export const MAX_DAILY_POST_LIMIT = 600;
 export const MAX_ROOM_PARTICIPANTS = 50;

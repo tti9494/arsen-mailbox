@@ -1,0 +1,24 @@
+/* 539 (나) 승인 카드. 대화 목록 위, 방 공지 칸 바로 아래에 붙는다. 기존 토큰 색만 쓴다. */
+.room-action-slot {
+  position: relative; z-index: 2;
+  display: grid; flex: none; gap: 6px; max-height: 38dvh; overflow-y: auto;
+  padding: 8px max(var(--page-gutter, 12px), calc((100% - 50rem) / 2)) 10px;
+  background: var(--room-paper, var(--bg));
+  border-bottom: 1px solid var(--room-line, var(--line));
+}
+.chat-pane:has(.chat-columns > :is(.room-tools, .thread-panel):not([hidden])) .room-action-slot {
+  padding-inline: var(--page-gutter, 12px);
+}
+.room-action-slot:not([hidden]) + .chat-columns > .messages-scroll { scroll-padding-top: 12px; }
+.room-action-slot[hidden] { display: none; }
+.room-action-card {
+  display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--warn, #b4531c); border-inline-start-width: 4px;
+  border-radius: 8px; background: var(--warn-soft, var(--surface)); color: var(--text);
+}
+.room-action-card p { margin: 0; overflow-wrap: anywhere; }
+.room-action-title { font-size: 13px; }
+.room-action-summary { font-size: 14px; line-height: 1.45; }
+.room-action-meta, .room-action-note { color: var(--muted); font-size: 12px; }
+.room-action-note:empty { display: none; }
+.room-action-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.room-action-buttons .btn { min-height: var(--control-h-sm, 32px); }

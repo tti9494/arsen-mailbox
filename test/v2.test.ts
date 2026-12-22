@@ -1,12 +1,13 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import worker, { newKey, purge, sourceOf, sha256hex, type Env } from "../src/app";
+import worker, { authenticate, readWithTicket, sendMessage, newKey, purge, sourceOf, sha256hex, type Env } from "../src/app";
 import { dayStart, readWriteEstimate } from "../src/budget";
 import { LIMITS } from "../src/policy";
 import { SIGNUP_WRITE_WEIGHT, SLOW_READS, DEFAULT_SPACE_DAILY_WRITE_LIMIT, STOP_MUTATIONS, STOP_TRAFFIC } from "../src/budget";
 import { MAX_DAILY_POST_LIMIT, SPACE_LIMITS } from "../src/brand";
 import { migrateOwnerRows } from "../src/migrate-owner-rows";
 import { routeQuestion, type QuestionState, type RelayTurn } from "../src/questions";
+import { pushEndpoint, pushReady } from "../src/room-push";
 
 const local = {
   ...env,
@@ -20,6 +21,7 @@ const invite = newKey("ami_");
 const testToken = "XXXX.DUMMY.TOKEN.XXXX";
 type Reply = {
   active_participants: number;
+  loss_cancelled: boolean;
   revoked_count: number;
   space_id: string;
   key: string;
@@ -51,7 +53,8 @@ type Reply = {
   more: boolean;
   policy: string;
   usage: { messages_today: number };
-  rooms: { room_id: string; last_message: string; unread_count: number }[];
+  room: { assistant_auto_reply: boolean };
+  rooms: { room_id: string; last_message: string; unread_count: number; assistant_auto_reply: boolean }[];
   participants: {
     participant_id: string;
     name: string;
@@ -68,7 +71,7 @@ type Reply = {
     last_read_at: number | null;
     last_seen_at: number | null;
   }[];
-  messages: { id: number; text: string; participant_id: string; relayed_for: string | null; relay_label: string | null }[];
+  messages: { id: number; text: string; reply_to: number | null; participant_id: string; relayed_for: string | null; relay_label: string | null }[];
 };
 function call(path: string, method = "GET", key?: string, body?: unknown, bindings: Env = local) {
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -100,7 +103,7 @@ const member = (id: string, key: string, name = "비서", kind = "assistant", de
 const recover = (code: string) => call("/api/spaces/recover", "POST", undefined, { code, turnstile: testToken });
 beforeEach(async () => {
   await db.batch(
-    ["DELETE FROM spaces", "DELETE FROM invite_codes", "DELETE FROM rate_hits", "DELETE FROM mailbox_meta"].map((sql) =>
+    ["DELETE FROM spaces", "DELETE FROM invite_codes", "DELETE FROM rate_hits", "DELETE FROM mailbox_meta", "DELETE FROM feedback"].map((sql) =>
       db.prepare(sql),
     ),
   );
@@ -139,7 +142,128 @@ it("blocks enrollment and recovery before Siteverify when the source hash key is
   await ok(recover(owner.recovery_codes[0]));
 });
 
+describe("room assistant access", () => {
+  it("pauses both transports, tickets and pending work, preserving the seat, cursor and the other assistant", async () => {
+    const owner = await ok(signup());
+    const r = await room(owner.key);
+    const a = await member(r.room_id, owner.key, "가람", "assistant", "get");
+    const b = await member(r.room_id, owner.key, "누리");
+    const guest = await member(r.room_id, owner.key, "손님", "human");
+    const path = "/api/rooms/" + r.room_id;
+    const address = "/r/" + r.room_id;
+    const seat = path + "/participants/" + a.participant_id;
+    const post = (key: string, text: string, extra = {}) => call(path + "/messages", "POST", key, { text, ...extra });
+    const set = (value: boolean) => ok(call(seat, "PATCH", owner.key, { assistant_enabled: value }));
+    const snapshot = () => db.prepare("SELECT key_hash,delivery,id,name,last_read_id,last_read_at,scan_next_id," +
+      "read_count,read_guard_at,first_read_at,ai_type,role_note FROM participants WHERE id=?").bind(a.participant_id).first();
+    const roster = () => ok(call(path + "/participants", "GET", owner.key));
+    const readAddress = () => call(address + "/messages?k=" + a.key);
+    await ok(call(path, "PATCH", owner.key, { assistant_auto_reply: false }));
+    const pending = await ok(post(owner.key, "@가람 먼저 확인해 주세요"));
+    const feed = await (await readAddress()).json<{ ticket: string; messages: { id: number }[] }>();
+    expect(feed.messages.at(-1)?.id).toBe(pending.id);
+    expect(feed.ticket).toMatch(/^amt_v2_/);
+    const stale = await authenticate(local, new Request("http://localhost"), r.room_id, a.key, "read", true);
+    const original = await snapshot();
+    // Stored tickets from before the signed-ticket rollout must also expire on pause.
+    await db.prepare("INSERT INTO send_tickets(ticket_hash,participant_id,created_at) VALUES(?,?,unixepoch())")
+      .bind(await sha256hex("stored-ticket-fixture"), a.participant_id).run();
+    expect((await roster()).participants.find(p => p.participant_id === a.participant_id)).toMatchObject({ assistant_enabled: 1 });
+    await set(false);
+    await set(false);
+    expect((await roster()).participants.find(p => p.participant_id === a.participant_id)).toMatchObject({ assistant_enabled: 0 });
+    const otherQuestion = await ok(post(guest.key, "@전체 두 번째 확인"));
+    const otherRead = await ok(call(path + "/messages", "GET", b.key));
+    expect(otherRead.questions.filter(q => q.question_id === otherQuestion.id).map(q => q.participant_id)).toEqual([b.participant_id]);
+    await ok(post(b.key, "누리 답장", { reply_to: otherQuestion.id }));
+    const ticketSend = () => call(address + "/send?" + new URLSearchParams({
+      k: a.key, c: feed.ticket, text: "가람 답장", reply_to: String(pending.id),
+    }));
+    for (const request of [
+      () => call(address + "/read?k=" + a.key), readAddress, ticketSend,
+      () => call(path + "/messages", "GET", a.key),
+      () => post(a.key, "대기 중 답", { reply_to: pending.id }),
+      () => call(address + "/send", "POST", undefined, { k: a.key, text: "본문 방식" }),
+      () => call(path + "/image", "POST", a.key),
+      () => call(path + "/image/" + pending.id, "GET", a.key),
+      () => call(address + "/image/" + pending.id + "?k=" + a.key),
+    ]) expect((await request()).status).toBe(403);
+    await denied(post(owner.key, "대신 답장", { relayed_for: a.participant_id }), 404, "not_found");
+    await expect(readWithTicket(local, stale, null)).rejects.toMatchObject({ code: "forbidden" });
+    await expect(sendMessage(local, stale, "처리 중 답", pending.id, null, false)).rejects.toMatchObject({ code: "forbidden" });
+    expect(await snapshot()).toEqual(original);
+    await set(true);
+    expect(await db.prepare("SELECT count(*) FROM send_tickets WHERE participant_id=?").bind(a.participant_id).first("count(*)")).toBe(0);
+    await expect(readWithTicket(local, stale, null)).rejects.toMatchObject({ code: "forbidden" });
+    expect((await ticketSend()).status).toBe(409);
+    const resumed = await ok(call(path + "/messages", "GET", a.key));
+    expect(resumed.room.assistant_auto_reply).toBe(false);
+    expect(resumed.messages.some(m => m.id === otherQuestion.id)).toBe(true);
+    const answer = await ok(post(a.key, "가람 재개 답장", { reply_to: pending.id }));
+    expect((await ok(call(path + "/messages", "GET", guest.key))).messages.at(-1)).toMatchObject({
+      id: answer.id, participant_id: a.participant_id, reply_to: pending.id,
+    });
+  });
+
+  it("restricts toggles to the owner, room and live assistant, preserving rotation and revocation", async () => {
+    const owner = await ok(signup()), stranger = await ok(signup());
+    const r = await room(owner.key), other = await room(owner.key);
+    const a = await member(r.room_id, owner.key, "하늘"), guest = await member(r.room_id, owner.key, "손님", "human");
+    const neighbor = await member(other.room_id, owner.key, "하늘");
+    const members = "/api/rooms/" + r.room_id + "/participants/";
+    const set = (id: string, key: string, value: unknown) => call(members + id, "PATCH", key, { assistant_enabled: value });
+    for (const key of [guest.key, a.key]) await denied(set(a.participant_id, key, false), 403, "forbidden");
+    await denied(set(a.participant_id, stranger.key, false), 404, "not_found");
+    await denied(set(neighbor.participant_id, owner.key, false), 404, "not_found");
+    for (const id of [r.owner_participant_id, guest.participant_id])
+      await denied(set(id, owner.key, false), 400, "invalid");
+    await denied(set(a.participant_id, owner.key, "false"), 400, "invalid");
+    await ok(set(a.participant_id, owner.key, false));
+    await ok(call("/api/rooms/" + other.room_id + "/messages", "GET", neighbor.key));
+    const fresh = await ok(call(members + a.participant_id + "/reissue", "POST", owner.key));
+    const read = (key: string) => call("/api/rooms/" + r.room_id + "/messages", "GET", key);
+    await denied(read(fresh.key), 403, "forbidden");
+    await ok(set(a.participant_id, owner.key, true));
+    await denied(read(a.key), 403, "forbidden");
+    await ok(read(fresh.key));
+    await ok(call(members + a.participant_id + "/revoke", "POST", owner.key));
+    await denied(set(a.participant_id, owner.key, true), 404, "not_found");
+    await denied(read(fresh.key), 403, "forbidden");
+  });
+});
+
 describe("assistant defaults", () => {
+  it("accepts the documented Instinct address and header contracts and identifies Worker authentication errors", async () => {
+    const owner = await ok(signup());
+    const active = await room(owner.key);
+    const neighbor = await room(owner.key);
+    const path = "/r/" + active.room_id;
+    const seat = await ok(call("/api/rooms/" + active.room_id + "/participants", "POST", owner.key,
+      { name: "인스팅트 검증", kind: "assistant", ai_type: "instinct" }));
+    expect(seat.delivery).toBe("get");
+    expect(seat.connection_text).toContain(path + "/read?k=");
+    await ok(call("/api/rooms/" + active.room_id + "/messages", "POST", owner.key, { text: "합성 연결 확인" }));
+
+    const missingAddress = await call(path + "/read");
+    expect(missingAddress.status).toBe(401);
+    expect(await missingAddress.text()).toContain("error: key_missing");
+    await denied(call(path + "/messages"), 401, "key_missing");
+    const addressed = await call(path + "/read?k=" + seat.key + "&since=0");
+    expect(addressed.status).toBe(200);
+    expect(await addressed.text()).toContain("합성 연결 확인");
+
+    const newSeat = await ok(call("/api/rooms/" + active.room_id + "/participants/" + seat.participant_id + "/reissue",
+      "POST", owner.key, { delivery: "header" }));
+    expect(newSeat.delivery).toBe("header");
+    expect(newSeat.connection_text).toContain("헤더 X-Mailbox-Key:");
+    expect(newSeat.connection_text).not.toContain("?k=");
+    await denied(call(path + "/messages", "GET", seat.key), 403, "forbidden");
+    await denied(call("/r/" + neighbor.room_id + "/messages", "GET", newSeat.key), 403, "forbidden");
+    const messages = await ok(call(path + "/messages?since=0", "GET", newSeat.key));
+    expect(messages.messages.map((m) => m.text)).toEqual(["합성 연결 확인"]);
+    expect(messages).not.toHaveProperty("ticket");
+  });
+
   it("applies the catalog to new participants and gives a delivery-accurate instruction", async () => {
     const owner = await ok(signup());
     const rooms = [await room(owner.key), await room(owner.key)];
@@ -194,6 +318,140 @@ describe("assistant defaults", () => {
     await ok(call(participant, "PATCH", a.key, { interval_minutes: 19 }));
     expect(await ok(call(participant + "/reissue", "POST", a.key, {}))).toMatchObject({ delivery: "get", interval_minutes: 19 });
   });
+});
+
+describe("feedback intake and replies", () => {
+  const submit = (extra: Record<string, unknown> = {}, key?: string) => call("/api/feedback", "POST", key, {
+    submission_id: crypto.randomUUID(), type: "bug", content: "화면이 열리지 않아요", turnstile: testToken, ...extra,
+  });
+
+  it("accepts an anonymous lost-key inquiry without creating or altering any deletion reservation", async () => {
+    const pending = await db.prepare("SELECT count(*) n FROM ops_loss_requests").first("n");
+    const content = "열쇠와 복구 코드를 모두 잃었습니다. 공간 삭제를 문의합니다.";
+    const submission_id = crypto.randomUUID();
+    for (let i = 0; i < 2; i++) {
+      expect((await submit({ type: "suggestion", content, submission_id })).status).toBe(202);
+    }
+    expect(await db.prepare("SELECT count(*) n FROM ops_loss_requests").first("n")).toBe(pending);
+    expect(await db.prepare("SELECT content,steps,device,status FROM feedback WHERE submission_id=?")
+      .bind(submission_id).first()).toEqual({content, steps:null, device:null, status:"received"});
+  });
+
+  it("accepts a keyless report once, without storing browser context or credentials", async () => {
+    const id = crypto.randomUUID();
+    const result = await submit({ submission_id: id, steps: "첫 줄\n다음 줄", device: "합성 기기" });
+    expect(result.status).toBe(202);
+    expect(await result.json()).toEqual({ received: true });
+    expect((await submit({ submission_id: id })).status).toBe(202);
+    await denied(submit({ type: "invalid" }), 400, "invalid");
+    await denied(submit({ content: " " }), 400, "text_missing");
+    await denied(submit({ device: newKey("ams_") }), 422, "text_sensitive");
+    await denied(submit({ steps: newKey("ami_") }), 422, "text_sensitive");
+    await denied(submit({ room: "must-not-send" }), 400, "invalid");
+    await denied(submit({}, newKey("ams_")), 400, "invalid");
+    await denied(submit({ turnstile: "bad" }), 403, "forbidden");
+    const request = new Request("http://127.0.0.1/api/feedback", {
+      method: "POST",
+      headers: { origin: "https://elsewhere.test", "content-type": "application/json" },
+      body: "{}",
+    });
+    await denied(worker.fetch(request, local), 403, "forbidden");
+    expect((await db.prepare("SELECT * FROM feedback").all()).results).toEqual([{
+      id: expect.any(Number), submission_id: id, created_at: expect.any(Number), type: "bug",
+      content: "화면이 열리지 않아요", steps: "첫 줄\n다음 줄", device: "합성 기기", status: "received",
+    }]);
+    expect((await submit()).status).toBe(202);
+    expect((await submit()).status).toBe(202);
+    const limited = await submit();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+  });
+
+  it("keeps reports and replies scoped to the same authenticated author and browser", async () => {
+    const owner = await ok(signup());
+    const outside = await ok(signup());
+    const spaceRoom = await room(owner.key);
+    const guestA = await member(spaceRoom.room_id, owner.key, "합성 참가자 A", "human");
+    const guestB = await member(spaceRoom.room_id, owner.key, "합성 참가자 B", "human");
+    const assistant = await member(spaceRoom.room_id, owner.key, "합성 비서");
+    const tokenA = "a".repeat(64), tokenB = "b".repeat(64);
+    const client = (path: string, method = "GET", credential?: string, token = tokenA, body?: unknown) => {
+      const headers: Record<string, string> = {
+        "content-type": "application/json", "x-mailbox-feedback-key": token,
+      };
+      if (credential?.startsWith("amk_")) {
+        headers["x-mailbox-key"] = credential;
+        headers["x-mailbox-feedback-room"] = spaceRoom.room_id;
+      } else if (credential) headers.authorization = "Bearer " + credential;
+      return worker.fetch(new Request("http://127.0.0.1" + path, { method, headers,
+        body: body === undefined ? undefined : JSON.stringify(body) }), local);
+    };
+    const endpoint = "/api/feedback";
+    const payload = { submission_id: crypto.randomUUID(), type: "bug", content: "정상 문의 😀", turnstile: testToken };
+    const created = await client(endpoint, "POST", guestA.key, tokenA, payload);
+    expect(created.status).toBe(202);
+    const { id } = await created.json<{ id: number }>();
+    const replay = await client(endpoint, "POST", guestA.key, tokenA, { ...payload, turnstile: "" });
+    expect(replay.status).toBe(202);
+    expect(await replay.json()).toEqual({ received: true, id });
+    const legacy = await submit({ submission_id: crypto.randomUUID(), content: "예전 제보" });
+    expect(legacy.status).toBe(202);
+    const old = (await db.prepare("SELECT id FROM feedback WHERE submission_id<>?").bind(payload.submission_id).first<number>("id"))!;
+    const otherReport = await client(endpoint, "POST", outside.key, tokenA,
+      { ...payload, submission_id: crypto.randomUUID(), content: "다른 공간 문의" });
+    expect(otherReport.status).toBe(202);
+    const otherId = (await otherReport.json<{id: number}>()).id;
+    // Replies from the service side are seeded in the database.
+    const operatorReply = async (feedback: number) => ({ id: (await db.prepare(
+      "INSERT INTO feedback_replies(feedback_id,actor,request_id,created_at,content) VALUES(?,'operator',?,unixepoch(),'운영자 답변 🙂') RETURNING id",
+    ).bind(feedback, crypto.randomUUID()).first<number>("id"))! });
+    const setStatus = (status: string) => db.prepare("UPDATE feedback SET status=? WHERE id=?").bind(status, id).run();
+    const op = { request_id: crypto.randomUUID(), content: "남의 답글" };
+    const oldOp = await operatorReply(old);
+    const opReply = await operatorReply(id);
+    await setStatus("in_progress");
+
+    type Thread = { replies: {id: number; actor: string; content: string; read_at: number | null}[] };
+    const authorThread = endpoint + "/" + id + "/replies";
+    const inbox = await (await client(endpoint, "GET", guestA.key)).json<{ reports: {id: number; unread: number}[] }>();
+    expect(inbox.reports).toEqual([expect.objectContaining({ id, unread: 1, status: "in_progress" })]);
+    expect(await (await client(endpoint + "/unread", "GET", guestA.key)).json()).toEqual({ unread: true });
+    const displayed = await (await client(authorThread, "GET", guestA.key)).json<Thread>();
+    expect(displayed.replies).toEqual([expect.objectContaining({ id: opReply.id, actor: "operator", read_at: null })]);
+    const list = async (credential: string | undefined, token: string) =>
+      (await client(endpoint, "GET", credential, token)).json<{ reports: {id: number}[] }>();
+    for (const [credential, token] of [[guestB.key, tokenA], [guestA.key, tokenB], [owner.key, tokenA], [outside.key, tokenA], [undefined, tokenA]] as const) {
+      expect((await list(credential, token)).reports.map(row => row.id)).not.toContain(id);
+      expect((await client(authorThread, "GET", credential, token)).status).toBe(404);
+      expect((await client(authorThread, "POST", credential, token, op)).status).toBe(404);
+    }
+    expect((await client(authorThread, "GET", assistant.key)).status).toBe(403);
+    expect((await client(endpoint + "/" + old + "/replies", "GET", guestA.key)).status).toBe(404);
+    expect((await list(outside.key, tokenA)).reports.map(row => row.id)).toEqual([otherId]);
+    expect((await client(endpoint, "POST", guestB.key, tokenA, payload)).status).toBe(400);
+
+    const answer = { request_id: crypto.randomUUID(), content: "작성자 후속 답글입니다." };
+    const sends = await Promise.all([client(authorThread, "POST", guestA.key, tokenA, answer), client(authorThread, "POST", guestA.key, tokenA, answer)]);
+    expect(sends.map(value => value.status)).toEqual([200, 200]);
+    expect(await sends[0].json()).toEqual(await sends[1].json());
+    expect((await client(authorThread, "POST", guestA.key, tokenA, {...answer, content: "  "})).status).toBe(400);
+    expect((await client(authorThread, "POST", guestA.key, tokenA, {...answer, content: "😀".repeat(2001)})).status).toBe(400);
+    const readRoute = endpoint + "/" + id + "/read";
+    expect((await client(readRoute, "POST", guestB.key, tokenA, {ids: [opReply.id]})).status).toBe(404);
+    expect((await client(readRoute, "POST", guestA.key, tokenA, {ids: [oldOp.id]})).status).toBe(200);
+    expect(await (await client(endpoint + "/unread", "GET", guestA.key)).json()).toEqual({ unread: true });
+    expect((await client(readRoute, "POST", guestA.key, tokenA, {ids: [opReply.id]})).status).toBe(200);
+    expect(await (await client(endpoint + "/unread", "GET", guestA.key)).json()).toEqual({ unread: false });
+    const thread = await (await client(authorThread, "GET", guestA.key)).json<Thread>();
+    expect(thread.replies).toEqual([
+      expect.objectContaining({ actor: "author", content: answer.content }),
+      expect.objectContaining({ actor: "operator", read_at: expect.any(Number) }),
+    ]);
+    expect(await db.prepare("SELECT read_at FROM feedback_replies WHERE id=?").bind(oldOp.id).first("read_at")).toBeNull();
+    await setStatus("done");
+    expect((await list(guestA.key, tokenA)).reports[0]).toMatchObject({ id, status: "done" });
+  });
+
 });
 
 describe("space admission and credentials", () => {
@@ -937,9 +1195,14 @@ describe("security review repairs", () => {
     const points = DEFAULT_SPACE_DAILY_WRITE_LIMIT - 3;
     await db.prepare("UPDATE spaces SET request_day=?,request_count=2,request_write_estimate=? WHERE id=?")
       .bind(dayStart(), points, s.space_id).run();
+    // 20261205: a spent space still reads its room list, read-only and without charging; a write keeps the space notice.
     const capped = await call("/api/rooms", "GET", s.key);
-    expect(capped.status).toBe(429);
-    expect(await capped.json()).toMatchObject({ error: "quota", scope: "space_day" });
+    expect(capped.status).toBe(200);
+    expect(capped.headers.get("x-mailbox-capacity")).toBe("space_day");
+    expect(await capped.json()).toMatchObject({ read_only: true });
+    const refusedWrite = await call("/api/rooms", "POST", s.key, { name: "한도 뒤 방" });
+    expect(refusedWrite.status).toBe(429);
+    expect(await refusedWrite.json()).toMatchObject({ error: "quota", scope: "space_day" });
     expect(await db.prepare("SELECT request_count,request_write_estimate FROM spaces WHERE id=?").bind(s.space_id).first())
       .toEqual({ request_count: 2, request_write_estimate: points });
     expect(await list(outsider.key)).toHaveLength(1);
@@ -993,7 +1256,11 @@ describe("security review repairs", () => {
     expect(await db.prepare("SELECT count(*) AS n FROM messages WHERE room_id=?").bind(r.room_id).first("n")).toBe(8000);
     await db.prepare("UPDATE spaces SET request_day=?,request_write_estimate=1000 WHERE id=?")
       .bind(dayStart(),s.space_id).run();
-    const rejected = await call("/api/me", "GET", s.key, undefined, tuned);
+    // 20261205: the overview is still read (read-only); a write is refused with the space notice.
+    const overview = await call("/api/me", "GET", s.key, undefined, tuned);
+    expect(overview.status).toBe(200);
+    expect(overview.headers.get("x-mailbox-capacity")).toBe("space_day");
+    const rejected = await call("/api/me", "PATCH", s.key, { room_limit: 6 }, tuned);
     expect(rejected.status).toBe(429);
     expect(rejected.headers.has("retry-after")).toBe(true);
     expect(await rejected.json()).toMatchObject({ error: "quota", scope: "space_day" });
@@ -1040,7 +1307,7 @@ describe("security review repairs", () => {
 
   it("clamps numeric space limits and reports the effective cap through authenticated usage", async () => {
     const s = await ok(signup());
-    for (const [value, expected] of [["500", 1000], ["-1", 1000], [" 25500 ", 25500], ["40000", 30000], ["20,000", 24000]] as const) {
+    for (const [value, expected] of [["500", 1000], ["-1", 1000], [" 25500 ", 25500], ["40000", 30000], ["20,000", 26000]] as const) {
       const response = await call("/api/me", "GET", s.key, undefined, { ...local, SPACE_DAILY_WRITE_LIMIT: value });
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ limits: { space_daily_write_limit: expected, space_requests_per_day: 10000 } });
@@ -1052,7 +1319,7 @@ describe("security review repairs", () => {
     const deadRoom = await room(gone.key);
     for (let i = 0; i < 6; i++) await member(deadRoom.room_id, gone.key, "합성 참가자 " + i);
     await db.prepare(
-      "WITH RECURSIVE q(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM q WHERE n<3000)" +
+      "WITH RECURSIVE q(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM q WHERE n<5000)" +
       " INSERT INTO messages(room_id,participant_id,body,body_hash,created_at)" +
       " SELECT room_id,id,'x','h'||n,unixepoch()-5*86400 FROM participants CROSS JOIN q WHERE room_id=? AND is_owner=1",
     ).bind(deadRoom.room_id).run();
@@ -1067,7 +1334,7 @@ describe("security review repairs", () => {
     for (let hour = 1; hour <= 24; hour++) {
       clock.mockReturnValue((day + hour * 3600 - 2400) * 1000);
       await purge(local);
-      expect(await readWriteEstimate(db)).toBeLessThanOrEqual(45_000);
+      expect(await readWriteEstimate(db)).toBeLessThanOrEqual(55_000);
     }
     expect(await readWriteEstimate(db)).toBeGreaterThan(20_000);
     expect(await db.prepare("SELECT count(*) AS n FROM messages WHERE room_id=?").bind(deadRoom.room_id).first<number>("n"))
@@ -1194,15 +1461,21 @@ describe("security review repairs", () => {
         expect(await response.json()).toMatchObject({ error: "quota", scope: "service_day", retry_after: wait });
       }
     };
+    await setEstimate(48_131);
+    const warm = await (await call("/api/me", "GET", s.key)).json<{ usage: { service_capacity: unknown } }>();
+    expect(warm.usage.service_capacity).toMatchObject({ stage: "normal", percent: 48 });
     await setEstimate(STOP_MUTATIONS - 20);
     await quota(await call("/admin/rooms", "POST", env.TEST_OWNER_KEY, { name: "한도 확인" }));
     expect(await db.prepare("SELECT count(*) AS n FROM rooms WHERE owner_id='o_default'").first("n")).toBe(0);
 
     await setEstimate(STOP_MUTATIONS);
     const me = await (await call("/api/me", "GET", s.key)).json<{ usage: { service_capacity: unknown } }>();
-    expect(me.usage.service_capacity).toMatchObject({ stage: "read_only", percent: 60 });
+    expect(me.usage.service_capacity).toMatchObject({ stage: "read_only", percent: 84 });
     await quota(await call(path, "POST", s.key, { text: "더 쓸 수 없는 글" }));
     await quota(await signup());
+    await quota(await call("/api/feedback", "POST", undefined, {
+      submission_id: crypto.randomUUID(), type: "bug", content: "제보 확인", turnstile: testToken,
+    }));
     expect((await ok(read())).messages.map(m => m.text)).toEqual(["서버에 남을 기존 글"]);
 
     await setEstimate(SLOW_READS);
@@ -1386,6 +1659,27 @@ describe("v2.2 scoped conversations", () => {
   const pathOf = (id: string) => "/api/rooms/" + id;
   const patchMe = (key: string, body: unknown) => call("/api/me", "PATCH", key, body);
 
+  it("calls seven existing assistants at the default seat limit while refusing an eighth assistant", async () => {
+    const owner = await ok(signup());
+    const { room_id } = await room(owner.key);
+    const p = pathOf(room_id);
+    const participants = [];
+    for (let n = 1; n <= 7; n++) participants.push(await member(room_id, owner.key, "비서" + n));
+    await denied(call(p + "/participants", "POST", owner.key, { name: "비서8", kind: "assistant" }), 429, "quota");
+    const question = await ok(call(p + "/messages", "POST", owner.key, { text: "@전체 상태를 확인해 주세요." }));
+    const result = await ok(call(p + "/messages?since=0", "GET", owner.key));
+    expect(result.questions.filter((q) => q.question_id === question.id).map((q) => q.participant_id).sort())
+      .toEqual(participants.map((participant) => participant.participant_id).sort());
+  });
+
+  it("routes qualified duplicate names only to the selected active room member", () => {
+    const members = ["first", "second"].map(id => ({ id, name: "가람", ai_type: "cue" }));
+    expect(routeQuestion("@{second} 확인", members, true)).toEqual([{ id: "second", step: null, direct: true }]);
+    expect(() => routeQuestion("@가람 확인", members)).toThrow();
+    expect(() => routeQuestion("@{elsewhere} 확인", members)).toThrow();
+    expect(routeQuestion("@{second} → @{first}", members).map(t => t.id)).toEqual(["second", "first"]);
+  });
+
   it("requires a clear group call for 비서들 and 출첵 while preserving leading names and aliases", () => {
     const vooy = { id: "1", name: "부이1", ai_type: "vooy" };
     const pickle = { id: "2", name: "피클", ai_type: "pickle" };
@@ -1403,6 +1697,10 @@ describe("v2.2 scoped conversations", () => {
     }
     expect(routeQuestion("비서들: 확인", [{ ...vooy, name: "비서들" }, pickle])).toEqual(direct);
     expect(routeQuestion("출첵: 확인", [{ ...vooy, name: "출첵1" }, pickle])).toEqual(direct);
+    for (const word of ["전체", "다들", "모두", "전원"]) {
+      expect(routeQuestion(word + ", 확인", [{ ...vooy, name: word }, pickle]), word).toEqual(all);
+      expect(routeQuestion(word + ", 확인", [{ ...vooy, name: word + "1" }, pickle]), word).toEqual(all);
+    }
   });
 
   it("routes group calls only to active assistants and leaves ordinary posts unassigned", async () => {
@@ -1440,6 +1738,120 @@ describe("v2.2 scoped conversations", () => {
     });
   });
 
+  it("lets only the room owner control an independent, default-on assistant reply switch", async () => {
+    const owner = await ok(signup());
+    const foreign = await ok(signup());
+    const a = await room(owner.key);
+    const b = await ok(call("/api/rooms", "POST", owner.key, { name: "다른 예시 방" }));
+    const guest = await member(a.room_id, owner.key, "손님", "human");
+    const assistant = await member(a.room_id, owner.key);
+    const listing = async () => Object.fromEntries((await ok(call("/api/rooms", "GET", owner.key))).rooms
+      .map((item) => [item.room_id, item.assistant_auto_reply]));
+    const p = pathOf(a.room_id);
+    const patch = (key: string, settings: unknown) => call(p, "PATCH", key, settings);
+    expect(await listing()).toEqual({ [a.room_id]: true, [b.room_id]: true });
+    await denied(patch(guest.key, { assistant_auto_reply: false, kind: "human", is_owner: true }), 403, "forbidden");
+    await denied(patch(assistant.key, { assistant_auto_reply: false }), 403, "forbidden");
+    await denied(patch(foreign.key, { assistant_auto_reply: false }), 404, "not_found");
+    for (const invalid of ["false", 0, null]) await denied(patch(owner.key, { assistant_auto_reply: invalid }), 400, "invalid");
+    expect(await ok(patch(owner.key, { assistant_auto_reply: false }))).toMatchObject({ assistant_auto_reply: false });
+    expect(await ok(patch(owner.key, { name: "검토실" }))).toEqual({ room_id: a.room_id, name: "검토실" });
+    expect(await listing()).toEqual({ [a.room_id]: false, [b.room_id]: true });
+    expect((await ok(call(`${p}/messages`, "GET", guest.key))).room.assistant_auto_reply).toBe(false);
+    expect(await ok(patch(owner.key, { assistant_auto_reply: true }))).toMatchObject({ assistant_auto_reply: true });
+    expect(await listing()).toEqual({ [a.room_id]: true, [b.room_id]: true });
+  });
+
+  it("allows one reply per authenticated human request with ordered, named and whole-room addresses", async () => {
+    const owner = await ok(signup());
+    const r = await room(owner.key);
+    const other = await ok(call("/api/rooms", "POST", owner.key, { name: "격리 방" }));
+    const guest = await member(r.room_id, owner.key, "사람 손님", "human");
+    const a = await member(r.room_id, owner.key, "정리봇");
+    const b = await member(r.room_id, owner.key, "검수봇");
+    const revoked = await member(r.room_id, owner.key, "폐기봇");
+    await member(other.room_id, owner.key, "다른방봇");
+    const p = pathOf(r.room_id);
+    const post = (key: string, body: unknown) => call(p + "/messages", "POST", key, body);
+    const switchTo = (enabled: boolean) => ok(call(p, "PATCH", owner.key, { assistant_auto_reply: enabled }));
+    await ok(call(p + "/participants/" + revoked.participant_id + "/revoke", "POST", owner.key));
+    const inFlight = await ok(post(owner.key, { text: "정리봇, 기존 방식에서 요청한 내용" }));
+    const earlierBot = await ok(post(a.key, { text: "@검수봇 기존 방식의 비서 일반 글" }));
+    await switchTo(false);
+    const plain = await ok(post(guest.key, { text: "정리봇, 기호 없는 일반 글" }));
+    const broadcast = await ok(post(owner.key, { text: "@전체 합성 점검" }));
+    const specific = await ok(post(guest.key, { text: "@정리봇 두 번 호명 @정리봇" }));
+    const ordered = await ok(post(owner.key, { text: "@정리봇 → @검수봇: 차례대로 확인" }));
+    const inReply = await ok(post(guest.key, { text: "@검수봇 답장으로 호명", reply_to: plain.id }));
+    const questions = async (id: number) => (await ok(call(p + "/messages?since=0", "GET", owner.key))).questions.filter(q => q.question_id === id);
+    expect(await questions(plain.id)).toEqual([]);
+    expect(await questions(earlierBot.id)).toEqual([]);
+    expect((await questions(broadcast.id)).map(q => q.participant_id).sort()).toEqual([a.participant_id, b.participant_id].sort());
+    expect((await questions(specific.id)).map(q => q.participant_id)).toEqual([a.participant_id]);
+    expect((await questions(inReply.id)).map(q => q.participant_id)).toEqual([b.participant_id]);
+
+    await denied(post(b.key, { text: "호명되지 않은 비서의 답", reply_to: specific.id }), 409, "assistant_reply_required");
+    await denied(post(b.key, { text: "앞 답변 전에는 답할 수 없음", reply_to: ordered.id }), 409, "assistant_reply_required");
+    await denied(post(a.key, { text: "미호명 글에 답장", reply_to: plain.id, kind: "human", is_owner: true }), 409, "assistant_reply_required");
+    await denied(post(a.key, { text: "@검수봇 자체 연쇄 호출" }), 409, "assistant_reply_required");
+    await ok(post(a.key, { text: "전환 전에 시작된 답", reply_to: inFlight.id }));
+    const race = await Promise.all([
+      post(a.key, { text: "동시 응답 하나", reply_to: specific.id }),
+      post(a.key, { text: "동시 응답 둘", reply_to: specific.id }),
+    ]);
+    expect(race.map(response => response.status).sort()).toEqual([200, 409]);
+    expect(await race.find(response => response.status === 409)!.json()).toEqual({ error: "assistant_reply_required" });
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + LIMITS.send[1] * 1000);
+
+    const first = await ok(post(a.key, { text: "@검수봇이 들어간 첫 완료 답", reply_to: ordered.id }));
+    await ok(post(b.key, { text: "기존 순서를 이어서 답변", reply_to: first.id }));
+    expect(await questions(first.id)).toEqual([]);
+    expect((await questions(ordered.id)).filter(q => q.reply_id)).toHaveLength(2);
+    await denied(post(b.key, { text: "앞 답에 한 번 더 답함", reply_to: first.id }), 409, "assistant_reply_required");
+    const manual = await ok(post(owner.key, { text: "사람이 대신 답 옮기기", reply_to: broadcast.id, relayed_for: b.participant_id }));
+    expect((await questions(broadcast.id)).find(q => q.participant_id === b.participant_id)?.reply_id).toBe(manual.id);
+    await denied(post(b.key, { text: "사람이 이미 옮긴 답의 중복", reply_to: broadcast.id }), 409, "assistant_reply_required");
+    const archived = await ok(post(owner.key, { text: "@정리봇 바깥에서 받은 답 보관", relayed_for: b.participant_id }));
+    expect(await questions(archived.id)).toEqual([]);
+
+    await switchTo(true);
+    await ok(post(b.key, { text: "기본 방식 복원 후 비서 일반 글" }));
+    const restored = await ok(post(guest.key, { text: "검수봇, 기존 호명 방식 복원" }));
+    expect((await questions(restored.id)).map(q => q.participant_id)).toEqual([b.participant_id]);
+  });
+
+  it("uses the same strict gate for address tickets, preserves reads and refuses stale or unrelated replies", async () => {
+    const owner = await ok(signup());
+    const r = await room(owner.key);
+    const a = await member(r.room_id, owner.key, "주소 비서", "assistant", "get");
+    const p = pathOf(r.room_id);
+    const participantPath = `/r/${r.room_id}`;
+    const post = (text: string) => ok(call(p + "/messages", "POST", owner.key, { text }));
+    await ok(call(p, "PATCH", owner.key, { assistant_auto_reply: false }));
+    const note = await post("외부 앱에서 읽는 일반 글");
+    const ask = await post("@주소 비서 호명 합성 예시");
+    const stale = await post("@주소 비서 만료 검사용 질문");
+    await db.prepare("UPDATE messages SET created_at=unixepoch()-31*86400 WHERE id=?").bind(stale.id).run();
+    const read = await call(participantPath + "/read?k=" + encodeURIComponent(a.key));
+    expect(read.status).toBe(200);
+    const feed = await read.text();
+    expect(feed).toContain("비서 자동 답변: 꺼짐");
+    expect(feed).toContain("외부 앱에서 읽는 일반 글");
+    expect(feed).toContain(`나를 부른 질문: #${ask.id}`);
+    expect(feed).not.toContain("만료 검사용 질문");
+    const ticket = /^# 보내기 확인값: (.+)$/m.exec(feed)?.[1];
+    expect(ticket).toBeTruthy();
+    const send = (reply: number, text: string) => call(participantPath + "/send?" + new URLSearchParams({
+      k: a.key, c: ticket!, reply_to: String(reply), text,
+    }).toString());
+    for (const id of [note.id, stale.id]) {
+      const refused = await send(id, "주소에서 부적절한 답변");
+      expect(refused.status).toBe(409);
+      expect(await refused.text()).toContain("assistant_reply_required");
+    }
+    expect((await send(ask.id, "올바른 질문에 붙인 주소 답변")).status).toBe(200);
+  });
+
   it("binds leading mentions, distinct room seats and the first valid ordered or manually relayed answers", async () => {
     const owner = await ok(signup());
     const r = await room(owner.key);
@@ -1467,6 +1879,10 @@ describe("v2.2 scoped conversations", () => {
     await db.prepare("UPDATE messages SET created_at=unixepoch()-12 WHERE id=?").bind(ask.id).run();
     const first = await ok(post(a.key, { text: "피클이 정리한 첫 답입니다.", reply_to: ask.id }));
     await ok(post(a.key, { text: "피클이 추가로 쓴 답", reply_to: ask.id }));
+    const relayCursor = await db.prepare("SELECT last_read_id FROM participants WHERE id=?").bind(vooy.participant_id).first("last_read_id");
+    const relayOnly = await call(`/r/${r.room_id}/messages?since=999999999`, "GET", vooy.key, undefined, { ...local, BODY_KEYRING: undefined });
+    expect(relayOnly.status).toBe(503);
+    expect(await db.prepare("SELECT last_read_id FROM participants WHERE id=?").bind(vooy.participant_id).first("last_read_id")).toBe(relayCursor);
     const stage = await ok(call(`/r/${r.room_id}/messages?since=${first.id}`, "GET", vooy.key));
     expect(stage.relay_turns).toEqual([{
       question_id: ask.id, preceding_reply_id: first.id, question: "피클1 → 부이: 정리 후 검토",
@@ -1843,4 +2259,715 @@ describe("v2.2 scoped conversations", () => {
     await denied(call(p, "GET", owner.key, undefined, { ...local, DB: racingDb }), 409, "policy_changed");
     expect((await ok(call(p, "GET", owner.key))).messages).toEqual([]);
   });
+});
+
+it("writes only sealed bodies, reads mixed generations, and preserves cursors and duplicate admission on failure", async () => {
+  const s = await ok(signup()), r = await room(s.key), reader = await member(r.room_id, s.key, "독자", "human");
+  const path = "/api/rooms/" + r.room_id, p = path + "/messages";
+  const old = "gcm1.기존 평문", hash = await sha256hex(old);
+  await db.prepare("INSERT INTO messages(room_id,participant_id,body,body_hash,created_at) VALUES(?,?,?,?,unixepoch())")
+    .bind(r.room_id, r.owner_participant_id, old, hash).run();
+  expect((await call(p, "POST", s.key, { text: old })).status).toBe(409);
+  const before = await ok(call(p, "POST", s.key, { text: "첫 세대" }));
+  const first = JSON.parse(local.BODY_KEYRING);
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  const second = btoa(String.fromCharCode(...bytes));
+  const id = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2, "0")).join("");
+  const rotated = { ...local, BODY_KEYRING: JSON.stringify({ active: id, keys: [...first.keys, second] }) };
+  const writes = await Promise.all([1,2].map(() => call(p, "POST", s.key, { text: "다음 세대" }, rotated)));
+  expect(writes.map(x => x.status).sort()).toEqual([200,409]);
+  const rows = (await db.prepare("SELECT body,body_seal,body_hash FROM messages WHERE room_id=? ORDER BY id").bind(r.room_id)
+    .all<{ body: string; body_seal: string; body_hash: string }>()).results;
+  expect(rows.map(x => x.body)).toEqual([old,"",""]);
+  expect(rows.map(x => x.body_seal.split(".")[1])).toEqual([undefined,first.active,id]);
+  expect(rows[1].body_hash).toBe(await sha256hex("첫 세대"));
+  for (const bad of [undefined, "{}", JSON.stringify({ active: id, keys: first.keys }), JSON.stringify({ active: null, keys: first.keys })]) {
+    await denied(call(p, "POST", s.key, { text: "저장하면 안 되는 글" }, { ...local, BODY_KEYRING: bad }), 503, "body_unavailable");
+  }
+  for (const endpoint of [p + "?since=0", "/api/rooms", path + "/export?format=json"]) {
+    await denied(call(endpoint, "GET", s.key, undefined, local), 503, "body_unavailable");
+  }
+  await denied(call(p, "GET", reader.key, undefined, { ...local, BODY_KEYRING: undefined }), 503, "body_unavailable");
+  expect(await db.prepare("SELECT last_read_id FROM participants WHERE id=?").bind(reader.participant_id).first("last_read_id")).toBe(0);
+  const readOnly = { ...local, BODY_KEYRING: JSON.stringify({ active: null, keys: [...first.keys, second] }) };
+  const page = await ok(call(p + "?since=0", "GET", reader.key, undefined, readOnly));
+  expect(page.messages.map(x => x.text)).toEqual([old,"첫 세대","다음 세대"]);
+  expect(page.messages[1].id).toBe(before.id);
+  expect(page.messages.some(row => "body_hash" in row || "body_seal" in row)).toBe(false);
+  expect((await ok(call("/api/rooms", "GET", s.key, undefined, rotated))).rooms[0].last_message).toBe("다음 세대");
+  for (const fmt of ["md","csv","txt","json"]) {
+    const { chunk } = await ok(call(path + "/export?format=" + fmt, "GET", reader.key, undefined, rotated));
+    for (const item of page.messages) expect(chunk).toContain(item.text);
+  }
+});
+
+it("authorizes individual erasure by the writing seat and removes retained questions, attachments and references", async () => {
+  const s = await ok(signup()), outsider = await ok(signup()), r = await room(s.key), otherRoom = await room(outsider.key);
+  const human = await member(r.room_id, s.key, "손님", "human"), bot = await member(r.room_id, s.key, "피클");
+  const other = await member(otherRoom.room_id, outsider.key, "손님", "human");
+  const path = "/api/rooms/" + r.room_id, p = path + "/messages";
+  const del = (id: number, key: string, confirm = "글 삭제") => call(p + "/" + id, "DELETE", key, { confirm });
+  const q = await ok(call(p, "POST", human.key, { text: "피클, 합성 질문" }));
+  const answer = await ok(call(p, "POST", bot.key, { text: "합성 답글", reply_to: q.id }));
+  const relay = await ok(call(p, "POST", s.key, { text: "대신 올린 글", relayed_for: human.participant_id }));
+  expect((await del(q.id, other.key)).status).toBe(403);
+  expect((await del(q.id, outsider.key)).status).toBe(404);
+  expect((await del(answer.id, bot.key)).status).toBe(403);
+  expect((await del(relay.id, human.key)).status).toBe(404);
+  expect((await del(answer.id, human.key)).status).toBe(404);
+  expect((await del(q.id, human.key, "")).status).toBe(400);
+  await ok(call("/api/me","PATCH",s.key,{ retention_days: null }));
+  await db.prepare("UPDATE messages SET created_at=unixepoch()-95*86400 WHERE id=?").bind(q.id).run();
+  await db.prepare("INSERT INTO message_images(message_id,room_id,owner_id,mime,bytes,width,height,sha256,data,created_at)" +
+    " VALUES(?,?,?,'image/png',1,1,1,?,X'01',unixepoch())").bind(q.id,r.room_id,s.space_id,"0".repeat(64)).run();
+  expect(await db.prepare("SELECT count(*) n FROM question_targets WHERE question_id=?").bind(q.id).first("n")).toBe(1);
+  expect(await ok(del(q.id,human.key))).toMatchObject({ deleted: 1 });
+  expect(await db.prepare("SELECT id FROM messages WHERE id=?").bind(q.id).first()).toBeNull();
+  expect(await db.prepare("SELECT message_id FROM message_images WHERE message_id=?").bind(q.id).first()).toBeNull();
+  expect(await db.prepare("SELECT question_id FROM question_targets WHERE question_id=?").bind(q.id).first()).toBeNull();
+  expect(await db.prepare("SELECT reply_to FROM messages WHERE id=?").bind(answer.id).first()).toEqual({ reply_to: null });
+  expect((await ok(call(path + "/export?format=txt","GET",s.key))).chunk).not.toContain("합성 질문");
+  await ok(del(answer.id,s.key));
+  await ok(del(relay.id,s.key));
+  expect((await ok(call("/api/rooms","GET",s.key))).rooms[0].last_message).toBeNull();
+  expect((await del(q.id,human.key)).status).toBe(404);
+});
+
+it("clears a confirmed room boundary in bounded batches, preserving its seats, later posts and other rooms", async () => {
+  const s = await ok(signup()), r = await room(s.key), other = await room(s.key), guest = await member(r.room_id,s.key,"손님","human");
+  const outsider = await ok(signup());
+  const p = "/api/rooms/" + r.room_id + "/messages";
+  await db.prepare("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<20)" +
+    " INSERT INTO messages(room_id,participant_id,body,body_hash,created_at) SELECT ?,?,'합성 이전 글','f'||n,unixepoch() FROM seq")
+    .bind(r.room_id,guest.participant_id).run();
+  await ok(call("/api/rooms/" + other.room_id + "/messages","POST",s.key,{ text: "다른 방 글" }));
+  const { until_id } = await (await call(p + "/clear-boundary","GET",s.key)).json<{ until_id: number }>();
+  const clear = (key: string, confirm = "대화 비우기", until = until_id) => call(p,"DELETE",key,{ confirm, until_id: until });
+  expect((await clear(guest.key)).status).toBe(403);
+  expect((await clear(outsider.key)).status).toBe(404);
+  expect((await clear(s.key,"")).status).toBe(400);
+  expect((await clear(s.key,"대화 비우기",Number.MAX_SAFE_INTEGER)).status).toBe(404);
+  expect(await ok(clear(s.key))).toMatchObject({ deleted: 8, more: true });
+  await db.prepare("UPDATE spaces SET request_write_estimate=0 WHERE id=?").bind(s.space_id).run();
+  expect(await ok(call(p,"DELETE",s.key,{ confirm: "대화 비우기", until_id },
+    { ...local, SPACE_DAILY_WRITE_LIMIT: "1000" }))).toMatchObject({ deleted: 1, more: true });
+  await ok(call(p,"POST",guest.key,{ text: "확인 뒤 새로 쓴 글" }));
+  await db.prepare("UPDATE spaces SET request_write_estimate=? WHERE id=?").bind(DEFAULT_SPACE_DAILY_WRITE_LIMIT,s.space_id).run();
+  expect((await clear(s.key)).status).toBe(429);
+  expect(await db.prepare("SELECT count(*) AS n FROM messages WHERE room_id=?").bind(r.room_id).first("n")).toBe(12);
+  await db.prepare("UPDATE spaces SET request_write_estimate=0 WHERE id=?").bind(s.space_id).run();
+  await Promise.all([clear(s.key),clear(s.key)]);
+  await ok(clear(s.key));
+  expect(await ok(clear(s.key))).toMatchObject({ deleted: 0, more: false });
+  expect((await ok(call(p + "?since=0","GET",guest.key))).messages.map(m=>m.text)).toEqual(["확인 뒤 새로 쓴 글"]);
+  expect((await ok(call("/api/rooms/" + other.room_id + "/messages?since=0","GET",s.key))).messages.map(m=>m.text)).toEqual(["다른 방 글"]);
+});
+
+it("hides dangling reply IDs beyond the inline cleanup limit and invalidates open exports", async () => {
+  const s = await ok(signup()), r = await room(s.key), path = "/api/rooms/" + r.room_id;
+  const root = await ok(call(path + "/messages", "POST", s.key, { text: "지울 원글" }));
+  await db.prepare("WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<60)" +
+    " INSERT INTO messages(room_id,participant_id,body,body_hash,created_at,reply_to) SELECT ?,?,'남길 답글','r'||n,unixepoch(),? FROM seq")
+    .bind(r.room_id,r.owner_participant_id,root.id).run();
+  const exported = await ok(call(path + "/export?format=json", "GET", s.key));
+  expect(exported.more).toBe(true);
+  await ok(call(path + "/messages/" + root.id, "DELETE", s.key, { confirm: "글 삭제" }));
+  const next = path + "/export?format=json&since=" + exported.next + "&until=" + exported.until + "&policy=" + encodeURIComponent(exported.policy);
+  await denied(call(next,"GET",s.key),409,"policy_changed");
+  expect(await db.prepare("SELECT count(*) n FROM messages WHERE reply_to=?").bind(root.id).first("n")).toBe(28);
+  const latest = await ok(call(path + "/messages?latest=1", "GET", s.key));
+  expect(latest.messages).toHaveLength(50);
+  expect(latest.messages.every(m => m.reply_to === null && m.text === "남길 답글")).toBe(true);
+  await purge(local);
+  expect(await db.prepare("SELECT count(*) n FROM messages WHERE reply_to=?").bind(root.id).first("n")).toBe(0);
+});
+
+it("charges one request for a committed erasure and one small admission for empty or refused work", async () => {
+  const s = await ok(signup()), r = await room(s.key), human = await member(r.room_id,s.key,"가람","human");
+  const bot = await member(r.room_id,s.key,"봄"), p = "/api/rooms/" + r.room_id + "/messages";
+  const posts: Reply[] = [];
+  for (const key of [human.key,s.key,s.key,s.key]) posts.push(await ok(call(p,"POST",key,{text:"글 " + posts.length})));
+  const usage = () => db.prepare("SELECT request_count AS n,request_minute_count AS m,request_write_estimate AS w" +
+    " FROM spaces WHERE id=?").bind(s.space_id).first<{n:number;m:number;w:number}>();
+  const check = async (action: () => Promise<Response>, status: number, owner: number, cost: number) => {
+    // Keep both snapshots in the same admission window even near a wall-clock minute boundary.
+    const time = Date.now();
+    const clock = vi.spyOn(Date,"now").mockReturnValue(time);
+    try {
+      await db.prepare("UPDATE spaces SET request_minute=?,request_minute_count=0 WHERE id=?")
+        .bind(Math.floor(time/60000)*60,s.space_id).run();
+      const a = (await usage())!;
+      expect((await action()).status).toBe(status);
+      const b = (await usage())!;
+      expect([b.n-a.n,b.m-a.m,b.w-a.w]).toEqual([1,owner,cost]);
+    } finally { clock.mockRestore(); }
+  };
+  const del = (id:number,key:string,confirm="글 삭제") => call(p+"/"+id,"DELETE",key,{confirm});
+  const clr = () => call(p,"DELETE",s.key,{confirm:"대화 비우기",until_id:posts[3].id});
+  await check(() => del(posts[0].id,human.key),200,0,152);
+  expect(await db.prepare("SELECT read_count FROM participants WHERE id=?").bind(human.participant_id).first("read_count")).toBe(1);
+  await check(() => del(posts[1].id,s.key),200,1,152);
+  await check(() => del(posts[1].id,s.key),404,1,2);
+  await check(() => del(posts[2].id,s.key,""),400,1,2);
+  await check(() => del(posts[2].id,bot.key),403,0,2);
+  await check(clr,200,1,176);
+  await check(clr,200,1,2);
+});
+
+// Reservations are seeded and read straight from the database.
+const LOSS_EVENTS = "(SELECT receipt,requested_by AS actor,'scheduled' AS action,created_at FROM ops_loss_requests" +
+  " UNION ALL SELECT receipt,ended_by,state,ended_at FROM ops_loss_requests WHERE ended_at IS NOT NULL)";
+async function lossFixture(action: string, input: object) {
+  const { receipt, space_id } = input as { receipt: string; space_id?: string };
+  if (action === "schedule") await db.prepare(
+    "INSERT INTO ops_loss_requests(receipt,space_id,created_at,deadline,requested_by,key_epoch)" +
+    " VALUES(?,?,unixepoch(),unixepoch()+604800,'o_default',0) ON CONFLICT DO NOTHING").bind(receipt, space_id).run();
+  if (action === "cancel") await db.prepare(
+    "UPDATE ops_loss_requests SET state='manual',ended_by='o_default',ended_at=unixepoch() WHERE receipt=? AND state='pending'")
+    .bind(receipt).run();
+  const row = await db.prepare("SELECT receipt,space_id,state,created_at,deadline,ended_at FROM ops_loss_requests WHERE receipt=?")
+    .bind(receipt).first();
+  if (!row) return new Response('{"error":"not_found"}', { status: 404 });
+  const audit = await db.prepare("SELECT actor,action,created_at FROM " + LOSS_EVENTS + " WHERE receipt=?" +
+    " ORDER BY created_at,action='scheduled' DESC").bind(receipt).all();
+  return Response.json({ ...row, audit: audit.results });
+}
+
+describe("lost-key deletion reservations", () => {
+  const op = lossFixture;
+  const nick = (key:string, nickname:unknown) => call("/api/me/nickname","PATCH",key,{nickname});
+  const criteria = {nickname:"구름"};
+  const schedule = (space_id:string, receipt = crypto.randomUUID(), c:object=criteria) =>
+    ({receipt,space_id,criteria:c,identified_at:Math.floor(Date.now()/1000),confirm:"7일 뒤 공간 삭제 예약"});
+  const set = async () => { const s=await ok(signup()); await ok(nick(s.key,criteria.nickname)); return s; };
+  const data = async (r:Promise<Response>) => {
+    const result=await r; expect(result.status).toBe(200);
+    return result.json<{state:string;receipt:string;space_id:string;deadline:number;created_at:number;ended_at:number|null;
+      audit:{actor:string;action:string;created_at:number}[];loss_state:string|null;nickname:string|null}>();
+  };
+  it("erases only ended receipts on their UTC anniversary, in resumable budgeted pages", async () => {
+    const {maintain, CRON_CEILING} = await import("../src/maintenance");
+    const timestamp = (d:string) => Date.parse(d+"T12:00:00Z")/1000;
+    const now = timestamp("2025-03-01"), ended = timestamp("2024-02-29");
+    const s = await set(), req = schedule(s.space_id);
+    await data(op("schedule", req));
+    await data(op("cancel", req));
+    const other = crypto.randomUUID();
+    const insert = (receipt:string, when:number, state:string) =>
+      db.prepare("INSERT INTO ops_loss_requests(receipt,space_id,created_at,deadline,requested_by,key_epoch,state,ended_at,ended_by)" +
+        " VALUES(?,?,?,?,'fixture',0,?,?,'fixture')").bind(receipt,s.space_id,when-604800,when,state,when);
+    await db.batch([
+      db.prepare("UPDATE ops_loss_requests SET created_at=?,deadline=?,ended_at=? WHERE receipt=?")
+        .bind(ended-604800,ended,ended,req.receipt),
+      ...Array.from({length:16}, (_,i) => insert(crypto.randomUUID(), ended, i%2 ? "closed" : "access")),
+      insert(other, timestamp("2024-03-01")+1, "manual"),
+    ]);
+    const active = schedule(s.space_id);
+    await data(op("schedule",active));
+    const count = () => db.prepare("SELECT count(*) n FROM ops_loss_requests WHERE ended_at=?").bind(ended).first("n");
+    const events = (ref:string) => db.prepare("SELECT count(*) n FROM " + LOSS_EVENTS + " WHERE receipt=?")
+      .bind(ref).first("n");
+    await db.prepare("INSERT INTO feedback(submission_id,created_at,type,content) VALUES('kept',?,'suggestion','문의')").bind(ended).run();
+    await maintain(db,now-1);
+    expect(await count()).toBe(17);
+    expect(await events(req.receipt)).toBe(2);
+    const budget = db.prepare("UPDATE rate_hits SET count=? WHERE bucket='estimated_writes' AND subject='all' AND window_start=?");
+    await budget.bind(CRON_CEILING,dayStart()).run();
+    await maintain(db,now);
+    expect(await count()).toBe(17);
+    await budget.bind(0,dayStart()).run();
+    await maintain(db,now);
+    expect(await count()).toBe(1);
+    expect(await events(req.receipt)).toBe(0);
+    expect((await op("status",req)).status).toBe(404);
+    await maintain(db,now);
+    await maintain(db,now);
+    expect(await count()).toBe(0);
+    expect(await events(other)).toBe(2);
+    expect(await events(active.receipt)).toBe(1);
+    await data(op("cancel",active));
+    expect((await op("schedule",schedule(s.space_id))).status).toBe(200);
+    expect(await db.prepare("SELECT content FROM feedback WHERE submission_id='kept'").first("content")).toBe("문의");
+    expect(await db.prepare("SELECT status FROM spaces WHERE id=?").bind(s.space_id).first("status")).toBe("active");
+    const plan = await db.prepare("EXPLAIN QUERY PLAN SELECT seq FROM ops_loss_requests WHERE ended_at IS NOT NULL" +
+      " AND unixepoch(ended_at,'unixepoch','+1 year')<=? ORDER BY unixepoch(ended_at,'unixepoch','+1 year'),seq LIMIT 16")
+      .bind(now).all<{detail:string}>();
+    expect(plan.results.map(row=>row.detail).join(" ")).toContain("ops_loss_expiry");
+  });
+
+  it("rolls back cancellation on a failed exchange and protects the recovered space without a later visit", async () => {
+    const a = await set(), b = await ok(signup());
+    await ok(nick(b.key, "이웃"));
+    const req = schedule(a.space_id), neighbor = schedule(b.space_id, crypto.randomUUID(), { nickname: "이웃" });
+    await data(op("schedule", req));
+    await ok(op("schedule", neighbor));
+    const original = await db.prepare("SELECT key_hash FROM spaces WHERE id=?").bind(a.space_id).first("key_hash");
+    // An injected storage failure AFTER cancellation must roll back the code, key and audit together.
+    await db.prepare("CREATE TRIGGER fixture_fail_exchange BEFORE UPDATE OF key_hash ON spaces" +
+      " BEGIN SELECT RAISE(ABORT,'fixture write failure'); END").run();
+    try {
+      expect((await recover(a.recovery_codes[0])).status).toBe(500);
+    } finally { await db.prepare("DROP TRIGGER fixture_fail_exchange").run(); }
+    expect(await db.prepare("SELECT key_hash FROM spaces WHERE id=?").bind(a.space_id).first("key_hash")).toBe(original);
+    expect(await db.prepare("SELECT count(*) n FROM recovery_codes WHERE space_id=? AND used_at IS NOT NULL")
+      .bind(a.space_id).first("n")).toBe(0);
+    await denied(recover("unknown-code"), 403, "forbidden");
+    await denied(call("/api/spaces/recover", "POST", undefined, { code: a.recovery_codes[0], turnstile: "wrong" }), 403, "forbidden");
+    expect((await data(op("status", req))).audit.map(row => row.action)).toEqual(["scheduled"]);
+    const deadline = await db.prepare("UPDATE ops_loss_requests SET created_at=unixepoch()-604785,deadline=unixepoch()+15" +
+      " WHERE receipt=? RETURNING deadline").bind(req.receipt).first<number>("deadline");
+    const attempts = await Promise.all([recover(a.recovery_codes[0]), recover(a.recovery_codes[0])]);
+    expect(attempts.map(r => r.status).sort()).toEqual([200, 403]);
+    expect(await attempts.find(r => r.ok)!.json()).toMatchObject({ space_id: a.space_id, loss_cancelled: true });
+    const ended = await data(op("status", req));
+    expect(ended.audit.map(({actor, action}) => [actor, action])).toEqual([["o_default","scheduled"],["recovery","access"]]);
+    expect((await data(op("status", neighbor))).state).toBe("pending");
+    await ok(op("cancel", neighbor));
+    const { maintain } = await import("../src/maintenance");
+    await maintain(db, deadline!, 0);
+    expect(await db.prepare("SELECT status FROM spaces WHERE id=?").bind(a.space_id).first("status")).toBe("active");
+    expect((await ok(recover(a.recovery_codes[1]))).loss_cancelled).toBe(false);
+  });
+
+  it("uses the database deadline for recovery and never reopens a space racing the due sweep", async () => {
+    const s = await set(), req = schedule(s.space_id);
+    await ok(op("schedule", req));
+    await db.prepare("UPDATE ops_loss_requests SET created_at=unixepoch()-604800,deadline=unixepoch() WHERE receipt=?")
+      .bind(req.receipt).run();
+    const replacement = await ok(recover(s.recovery_codes[0]));
+    expect(replacement.loss_cancelled).toBe(false);
+    expect((await data(op("status", req))).state).toBe("pending");
+    const { maintain } = await import("../src/maintenance");
+    const [response] = await Promise.all([recover(s.recovery_codes[1]), maintain(db, Math.floor(Date.now()/1000)+1, 0)]);
+    expect([200,403]).toContain(response.status);
+    if (response.ok) expect(await response.json()).toMatchObject({ loss_cancelled: false });
+    expect((await data(op("status", req))).audit.map(e => e.action)).toEqual(["scheduled","closed"]);
+    await denied(call("/api/me","GET",replacement.key), 403,"forbidden");
+  });
+
+  it("expires access and manual notices after 24 hours without discarding their audit records", async () => {
+    const s = await set(), r = await room(s.key), guest = await member(r.room_id,s.key,"게스트","human");
+    for (const manual of [false, true]) {
+      const req = schedule(s.space_id);
+      await ok(op("schedule", req));
+      if (manual) await ok(op("cancel", req));
+      else await ok(call("/api/me", "GET", s.key));
+      const state = manual ? "manual" : "access";
+      const guestRead = () => data(call("/api/rooms/"+r.room_id+"/messages?latest=1", "GET", guest.key));
+      await db.prepare("UPDATE ops_loss_requests SET ended_at=unixepoch()-86300 WHERE receipt=?").bind(req.receipt).run();
+      expect((await guestRead()).loss_state).toBe(state);
+      await db.prepare("UPDATE ops_loss_requests SET ended_at=unixepoch()-86400 WHERE receipt=?").bind(req.receipt).run();
+      expect((await data(call("/api/me", "GET", s.key))).loss_state).toBeNull();
+      expect((await guestRead()).loss_state).toBeNull();
+      expect((await data(op("status",req))).state).toBe(state);
+    }
+  });
+
+  it("normalizes optional nicknames at enrollment and edit, enforces unique ownership and charges duplicates",async()=>{
+    const create = (nickname:unknown) => call("/api/spaces","POST",undefined,{invite,turnstile:testToken,nickname});
+    const attempts = await Promise.all([create("  ＳＫＹ   방  "),create("sky 방")]);
+    expect(attempts.map(r=>r.status).sort()).toEqual([200,409]);
+    const one = await attempts.find(r=>r.status===200)!.json<Reply>();
+    expect((await data(call("/api/me","GET",one.key))).nickname).toBe("sky 방");
+    const old = await ok(signup());
+    expect((await data(call("/api/me","GET",old.key))).nickname).toBeNull();
+    await denied(nick(old.key,"SKY 방"),409,"nickname_taken");
+    for (const contact of ["010-1234-5678","010_1234_5678","010.1234 5678","０１０＿１２３４＿５６７８","٠١٠_١٢٣٤_٥٦٧٨"])
+      expect((await nick(old.key,contact)).status).toBe(400);
+    expect((await create("010_1234_5678")).status).toBe(400);
+    await ok(nick(old.key,"sky_24"));
+    expect((await nick(old.key,"a@example.test")).status).toBe(400);
+    await ok(nick(one.key,"")); await ok(nick(old.key,"sky 방"));
+    expect(await db.prepare("SELECT used FROM invite_codes").first("used")).toBe(2);
+    const r = await room(old.key), guest = await member(r.room_id,old.key,"가람","human");
+    expect((await nick(guest.key,"변경")).status).toBe(403);
+    expect((await call("/api/nicknames?nickname=sky")).status).not.toBe(200);
+    expect(await db.prepare("SELECT count FROM rate_hits WHERE bucket='auth_fail_day'").first("count")).toBe(1);
+  });
+  it("only counts valid same-space credential use, including human, bot header, URL and body transports",async()=>{
+    const s=await set(), r=await room(s.key), h=await member(r.room_id,s.key,"손님","human"), bot=await member(r.room_id,s.key,"나래");
+    const addressBot=await member(r.room_id,s.key,"주소 비서","assistant","get");
+    const b=await ok(signup()), other=await room(b.key), legacy="/r/"+r.room_id, v2="/api/rooms/"+r.room_id;
+    let request=schedule(s.space_id);
+    await ok(op("schedule",request));
+    await call("/healthz"); await call("/api/public-stats"); await call("/api/me","GET",b.key);
+    await call("/api/rooms/"+other.room_id+"/messages","GET",h.key);
+    await call("/api/rooms/"+other.room_id+"/messages","GET",s.key);
+    await call(v2+"/messages","GET",newKey("amk_"));
+    expect((await call(legacy+"/read?k="+bot.key)).status).toBe(403);
+    expect((await data(op("status",request))).state).toBe("pending");
+    const uses = [
+      ()=>call("/api/me","GET",s.key), ()=>call(v2+"/messages?latest=1","GET",h.key),
+      ()=>call(legacy+"/read","GET",bot.key), ()=>call(legacy+"/read?k="+addressBot.key), ()=>call(legacy+"/messages","GET",h.key),
+      ()=>call(legacy+"/send","POST",undefined,{k:bot.key,text:"합성 보냄"}),
+      ()=>call(legacy+"/send?k="+addressBot.key+"&text=x"),
+      ()=>call(v2+"/image/1","GET",h.key), ()=>call("/api/rooms","GET",s.key)
+    ];
+    for(const [i,use] of uses.entries()){
+      if(i) { request=schedule(s.space_id); await ok(op("schedule",request)); }
+      await use();
+      const ended=await data(op("status",request));
+      expect(ended.state).toBe("access");
+      expect(ended.audit.map(e=>e.action)).toEqual(["scheduled","access"]);
+    }
+    expect((await data(call("/api/me","GET",s.key))).loss_state).toBe("access");
+  });
+  it("closes once at the seven-day boundary, preserves the 24-hour physical grace and the audit after purge",async()=>{
+    const {maintain,CRON_CEILING}=await import("../src/maintenance");
+    const s=await set(),r=await room(s.key),h=await member(r.room_id,s.key,"손님","human");
+    const request=schedule(s.space_id), q=await data(op("schedule",request));
+    await maintain(db,q.deadline-1,0);
+    expect((await data(op("status",request))).state).toBe("pending");
+    await db.prepare("INSERT INTO rate_hits(bucket,subject,window_start,count) VALUES('estimated_writes','all',?,?)"+
+      " ON CONFLICT DO UPDATE SET count=excluded.count").bind(dayStart(),CRON_CEILING).run();
+    await maintain(db,q.deadline,0); expect((await dataDirect()).state).toBe("pending");
+    await db.prepare("DELETE FROM rate_hits WHERE bucket='estimated_writes'").run();
+    await Promise.all([maintain(db,q.deadline,0),maintain(db,q.deadline,0)]);
+    const ended=await data(op("status",request));
+    expect([ended.state,ended.ended_at]).toEqual(["closed",q.deadline]);
+    expect(ended.audit.map(e=>e.action)).toEqual(["scheduled","closed"]);
+    expect((await call("/api/me","GET",s.key)).status).toBe(403);
+    expect((await call("/api/rooms/"+r.room_id+"/messages","GET",h.key)).status).toBe(403);
+    expect(await db.prepare("SELECT count(*) n FROM recovery_codes WHERE space_id=?").bind(s.space_id).first("n")).toBe(0);
+    await maintain(db,q.deadline+86399,0);expect(await db.prepare("SELECT id FROM rooms WHERE id=?").bind(r.room_id).first()).toBeTruthy();
+    for(let i=0;i<3;i++)await maintain(db,q.deadline+86400,0);
+    expect(await db.prepare("SELECT id FROM spaces WHERE id=?").bind(s.space_id).first()).toBeNull();
+    expect((await data(op("schedule",request))).state).toBe("closed");
+    async function dataDirect(){return (await db.prepare("SELECT state FROM ops_loss_requests WHERE receipt=?").bind(request.receipt).first<{state:string}>())!;}
+  });
+});
+
+it("keeps an accessed space during later expiry and cannot restore a closure on a late concurrent login",async()=>{
+  const {maintain}=await import("../src/maintenance"), s=await ok(signup()), r=await room(s.key);
+  const human=await member(r.room_id,s.key,"나래","human");
+  await ok(call("/api/me/nickname","PATCH",s.key,{nickname:"시계"}));
+  const reserve=async()=>{
+    const receipt=crypto.randomUUID();
+    const reply=await lossFixture("schedule",{space_id:s.space_id,receipt});
+    expect(reply.status).toBe(200);
+    return receipt;
+  };
+  const lookup=async(receipt:string)=>(await lossFixture("status",{receipt})).json<{state:string}>();
+  const a=await reserve();
+  await db.prepare("UPDATE ops_loss_requests SET created_at=unixepoch()-604770,deadline=unixepoch()+30 WHERE receipt=?").bind(a).run();
+  const path="/api/rooms/"+r.room_id+"/messages?latest=1";
+  await ok(call(path,"GET",human.key));
+  await maintain(db,Math.floor(Date.now()/1000)+60,0);
+  expect((await lookup(a)).state).toBe("access");
+  const b=await reserve();
+  await db.prepare("UPDATE ops_loss_requests SET created_at=unixepoch()-604800,deadline=unixepoch() WHERE receipt=?").bind(b).run();
+  await ok(call(path,"GET",human.key));
+  expect((await lookup(b)).state).toBe("pending");
+  await Promise.all([maintain(db,Math.floor(Date.now()/1000)+1,0),call(path,"GET",human.key)]);
+  expect((await lookup(b)).state).toBe("closed");
+  expect((await call(path,"GET",human.key)).status).toBe(403);
+});
+
+it("keeps late requests on hold during epoch closure and cancels a restored older generation",async()=>{
+  const s=await ok(signup()),receipt=crypto.randomUUID();
+  await ok(call("/api/me/nickname","PATCH",s.key,{nickname:"복구공간"}));
+  await ok(lossFixture("schedule",{space_id:s.space_id,receipt}));
+  await db.prepare("UPDATE ops_loss_requests SET created_at=unixepoch()-604801,deadline=unixepoch()-1 WHERE receipt=?").bind(receipt).run();
+  await purge({...local,KEY_EPOCH:"closed"});
+  const read=()=>db.prepare("SELECT state,ended_by FROM ops_loss_requests WHERE receipt=?").bind(receipt).first();
+  expect(await read()).toEqual({state:"pending",ended_by:null});
+  await purge({...local,KEY_EPOCH:"1"});
+  expect(await read()).toEqual({state:"manual",ended_by:"epoch_change"});
+  expect(await db.prepare("SELECT status FROM spaces WHERE id=?").bind(s.space_id).first("status")).toBe("active");
+});
+
+it("cancels on authenticated GET-ticket send and closed-epoch revocation, and recovery, while an unrelated route leaves a reservation",async()=>{
+  const s=await ok(signup()), r=await room(s.key);
+  const bot=await member(r.room_id,s.key,"주소 비서","assistant","get");
+  await ok(call("/api/me/nickname","PATCH",s.key,{nickname:"추가경로"}));
+  const reserve=async()=>{
+    const receipt=crypto.randomUUID();
+    await ok(lossFixture("schedule",{receipt,space_id:s.space_id}));
+    return receipt;
+  };
+  const check=async(receipt:string,state:string)=>
+    expect((await (await lossFixture("status",{receipt})).json<{state:string}>()).state).toBe(state);
+  const reading=await call("/r/"+r.room_id+"/read?k="+bot.key);
+  expect(reading.status).toBe(200);
+  const ticket=/^# 보내기 확인값: (amt_v2_[\w-]+)$/m.exec(await reading.text())?.[1];
+  expect(ticket).toBeTruthy();
+  const a=await reserve();
+  const query=new URLSearchParams({k:bot.key,c:ticket!,text:"정상 주소 답변"});
+  expect((await call("/r/"+r.room_id+"/send?"+query)).status).toBe(200);
+  await check(a,"access");
+  const b=await reserve();
+  expect((await call("/api/unrelated-path","GET",s.key)).status).toBe(404);
+  await check(b,"pending");
+  const replacement=await ok(recover(s.recovery_codes[0]));
+  expect(replacement.loss_cancelled).toBe(true);
+  await check(b,"access");
+  const c=await reserve();
+  expect((await call("/api/me","GET",s.key)).status).toBe(403);
+  await check(c,"pending");
+  await ok(call("/api/rooms/"+r.room_id+"/participants/"+bot.participant_id+"/revoke","POST",replacement.key,{},
+    {...local,KEY_EPOCH:"closed"}));
+  await check(c,"access");
+});
+
+it("targets stable space IDs if a nickname is reassigned outside a user-authenticated operation",async()=>{
+  const a=await ok(signup()), b=await ok(signup());
+  await ok(call("/api/me/nickname","PATCH",a.key,{nickname:"예약표"}));
+  const receipt=crypto.randomUUID();
+  const response=await lossFixture("schedule",{receipt,space_id:a.space_id});
+  expect(response.status).toBe(200);
+  const {deadline}=await response.json<{deadline:number}>();
+  await db.batch([db.prepare("UPDATE spaces SET nickname=NULL WHERE id=?").bind(a.space_id),
+    db.prepare("UPDATE spaces SET nickname='예약표' WHERE id=?").bind(b.space_id)]);
+  const {maintain}=await import("../src/maintenance");
+  await maintain(db,deadline,0);
+  expect(await db.prepare("SELECT status FROM spaces WHERE id=?").bind(a.space_id).first("status")).toBe("deleted");
+  expect((await call("/api/me","GET",b.key)).status).toBe(200);
+});
+
+it("applies only a listed free room scene with the current room owner's credential and expected prior scene", async () => {
+  const owner=await ok(signup()), stranger=await ok(signup()), first=await room(owner.key);
+  const second=await ok(call("/api/rooms","POST",owner.key,{name:"다른 회의실"}));
+  const guest=await member(first.room_id,owner.key,"동료","human");
+  const bot=await member(first.room_id,owner.key,"피클");
+  const path="/api/rooms/"+first.room_id+"/room_scene";
+  const current=async (key:string,url=path)=>(await (await call(url,"GET",key)).json<{room_scene:string}>()).room_scene;
+  const patch=(key:string,id:string,prior="gureumsongi-study",version="1.0.0")=>
+    call(path,"PATCH",key,{product_id:id,version,expected_scene:prior});
+  expect(await current(guest.key)).toBe("gureumsongi-study");
+  await denied(patch(guest.key,"forest-office"),403,"forbidden");
+  await denied(patch(bot.key,"forest-office"),403,"forbidden");
+  await denied(patch(stranger.key,"forest-office"),404,"not_found");
+  await denied(patch(owner.key,"missing"),400,"invalid");
+  await denied(patch(owner.key,"forest-office","gureumsongi-study","1.9.0"),400,"invalid");
+  await ok(patch(owner.key,"forest-office"));
+  await denied(patch(owner.key,"dark-office"),409,"settings_changed");
+  expect(await current(guest.key)).toBe("forest-office");
+  expect(await current(owner.key,"/api/rooms/"+second.room_id+"/room_scene")).toBe("gureumsongi-study");
+  await env.DB.prepare("UPDATE rooms SET room_scene='retired-pack' WHERE id=?").bind(first.room_id).run();
+  await ok(patch(owner.key,"dark-office","retired-pack")); expect(await current(owner.key)).toBe("dark-office");
+});
+
+it("polls notification metadata without consuming unread messages or revealing bodies", async () => {
+  const owner=await ok(signup()), first=await room(owner.key);
+  const guest=await member(first.room_id,owner.key,"동료","human");
+  const bot=await member(first.room_id,owner.key,"피클");
+  const path="/api/rooms/"+first.room_id;
+  const actor=(await ok(call(path+"/participants","GET",owner.key))).participants.find((p:{is_owner:boolean})=>p.is_owner);
+  type Snapshot = {next:number; unread:number; events:{id:number; sender:string; mentioned:boolean}[]};
+  const check=async (url:string)=>{
+    const response=await call(url,"GET",owner.key);
+    expect(response.status).toBe(200);
+    return response.json<Snapshot>();
+  };
+  const initial=await check(path+"/notifications");
+  expect(initial.events).toEqual([]);
+  const message=(key:string,text:string)=>ok(call(path+"/messages","POST",key,{text}));
+  await message(guest.key,"새 회의 안건");
+  await message(owner.key,"자기 글");
+  await message(guest.key,"@{"+actor!.participant_id+"} 확인해 주세요");
+  const read=()=>check(path+"/notifications?since="+initial.next);
+  const result=await read();
+  expect(result.unread).toBe(2);
+  expect(result.events).toHaveLength(2);
+  expect(result.events.map((e:{mentioned:boolean})=>e.mentioned)).toEqual([false,true]);
+  for(const e of result.events)expect(Object.keys(e).sort()).toEqual(["id","mentioned","sender"]);
+  expect((await read()).unread).toBe(2);
+  await denied(call(path+"/notifications","GET",bot.key),403,"forbidden");
+  await ok(call(path+"/participants/"+guest.participant_id+"/revoke","POST",owner.key));
+  await denied(call(path+"/notifications","GET",guest.key),403,"forbidden");
+});
+
+it("applies the daily post budget, retention and image controls to scoped agent requests", async () => {
+  const owner = await ok(signup());
+  const { room_id } = await room(owner.key);
+  const path = "/api/rooms/" + room_id;
+  const agent = await ok(call(path + "/participants", "POST", owner.key, { name: "Probe", kind: "assistant", agent_scope: "attach" }));
+  const headers = { "x-mailbox-key": agent.key, "x-mailbox-agent": "1", "content-type": "application/json" };
+  const ask = await ok(call(path + "/messages", "POST", owner.key, { text: "@Probe, check" }));
+  const reply = () => worker.fetch(new Request("http://127.0.0.1" + path + "/messages", {
+    headers, method: "POST", body: JSON.stringify({ reply_to: ask.id, text: "scoped reply" }),
+  }), local);
+  await ok(call("/api/me", "PATCH", owner.key, { daily_post_limit: 1 }));
+  expect(await (await reply()).json()).toMatchObject({ error: "quota", scope: "space_posts" });
+  await ok(call("/api/me", "PATCH", owner.key, { daily_post_limit: 500 }));
+  await db.prepare("UPDATE spaces SET request_day=?,request_write_estimate=? WHERE id=?")
+    .bind(dayStart(), DEFAULT_SPACE_DAILY_WRITE_LIMIT, owner.space_id).run();
+  expect(await (await reply()).json()).toMatchObject({ error: "quota" });
+  await db.prepare("UPDATE spaces SET request_write_estimate=0 WHERE id=?").bind(owner.space_id).run();
+  const image = () => worker.fetch(new Request("http://127.0.0.1" + path + "/image?reply_to=" + ask.id, {
+    method: "POST", headers: { ...headers, "content-type": "image/png" }, body: new Uint8Array([1]),
+  }), { ...local, IMAGE_UPLOADS: "off" });
+  await denied(image(), 503, "image_disabled");
+  await db.prepare("UPDATE messages SET created_at=unixepoch()-86400*60 WHERE id=?").bind(ask.id).run();
+  await denied(reply(), 409, "assistant_reply_required");
+  const history = await worker.fetch(new Request("http://127.0.0.1" + path + "/messages?since=0", { headers }), local);
+  expect(await history.json()).toMatchObject({ messages: [] });
+  expect(await db.prepare("SELECT count(*) FROM messages WHERE participant_id=?").bind(agent.participant_id).first("count(*)")).toBe(0);
+  expect(await db.prepare("SELECT key_hash FROM participants WHERE id=?").bind(agent.participant_id).first("key_hash"))
+    .toBe("agent:v1:" + await sha256hex(agent.key));
+});
+
+it("confirms an assistant's own round trip and recovers a duplicate setup without its key", async () => {
+  const owner = await ok(signup());
+  const { room_id } = await room(owner.key);
+  const path = `/api/rooms/${room_id}`;
+  const spec = { name: "가".repeat(32), kind: "assistant", agent_scope: "reply",
+    role_note: "업무".repeat(80) + "\n두 번째 줄", creation_id: crypto.randomUUID() };
+  const create = (body = spec) => call(path + "/participants", "POST", owner.key, body);
+  await denied(create({ ...spec, name: " " }), 400, "invalid");
+  expect((await ok(call(path + "/participants", "GET", owner.key))).participants).toHaveLength(1);
+  const pair = await Promise.all([ok(create()), ok(create())]);
+  const agent = pair.find(result => result.key)!;
+  expect(pair.filter(result => result.key)).toHaveLength(1);
+  expect(pair.find(result => !result.key)).toMatchObject({ participant_id: agent.participant_id, recovered: true });
+  const pathMember = path + "/participants/" + agent.participant_id;
+  const connection = pathMember + "/connection";
+  const status = async (expected: string) => expect(await ok(call(connection, "GET", owner.key))).toEqual({ status: expected });
+  const guest = await member(room_id, owner.key, "게스트", "human");
+  await denied(call(connection, "GET", guest.key), 403, "forbidden");
+  const another = await ok(signup());
+  const otherRoom = await room(another.key);
+  await denied(call(connection, "GET", another.key), 404, "not_found");
+  await denied(call(`/api/rooms/${otherRoom.room_id}/participants/${agent.participant_id}/connection`, "GET", another.key),
+    404, "not_found");
+  await status("pending");
+  const target = `@{${agent.participant_id}}`;
+  const post = (text: string) => ok(call(path + "/messages", "POST", owner.key, { text }));
+  const first = await post(target + " 확인 1");
+  await ok(call(path + "/messages", "POST", owner.key,
+    { text: "사용자가 옮긴 답", reply_to: first.id, relayed_for: agent.participant_id }));
+  const second = await post(target + " 확인 2");
+  const headers = { "x-mailbox-key": agent.key, "x-mailbox-agent": "1", "content-type": "application/json" };
+  await ok(worker.fetch(new Request("http://127.0.0.1" + path + "/messages?since=0", { headers }), local));
+  await status("read");
+  await ok(worker.fetch(new Request("http://127.0.0.1" + path + "/messages", {
+    headers, method: "POST", body: JSON.stringify({ reply_to: second.id, text: "비서의 직접 답글" }),
+  }), local));
+  await status("round_trip");
+  const clone = await ok(call("/api/rooms", "POST", owner.key, { name: "복제 검증 방", clone_assistants: [agent.participant_id] }));
+  expect((await ok(call(`/api/rooms/${clone.room_id}/participants`, "GET", owner.key))).participants)
+    .toContainEqual(expect.objectContaining({ name: spec.name, participant_id: expect.not.stringMatching(agent.participant_id) }));
+  await ok(call(pathMember, "PATCH", owner.key, { assistant_enabled: false }));
+  await status("off");
+  await ok(call(pathMember, "PATCH", owner.key, { assistant_enabled: true }));
+  await ok(call(pathMember + "/reissue", "POST", owner.key));
+  await status("pending");
+  await ok(call(pathMember + "/revoke", "POST", owner.key));
+  await status("revoked");
+  const seats = (await ok(call(path + "/participants", "GET", owner.key))).participants;
+  expect(seats.filter(seat => seat.kind === "assistant")).toEqual([expect.objectContaining({
+    participant_id: agent.participant_id, name: spec.name, role_note: spec.role_note,
+  })]);
+});
+
+it.each([true, false])("serializes scoped replies and preserves legacy room policy (auto=%s)", async enabled => {
+  const owner = await ok(signup());
+  const { room_id } = await room(owner.key);
+  const path = "/api/rooms/" + room_id;
+  const first = await member(room_id, owner.key, "Lead");
+  const second = await ok(call(path + "/participants", "POST", owner.key, { kind: "assistant", name: "Follow", agent_scope: "reply" }));
+  await ok(call(path, "PATCH", owner.key, { assistant_auto_reply: enabled }));
+  const post = (key: string, text: string, reply_to?: number) =>
+    call(path + "/messages", "POST", key, { text, reply_to });
+  const answer = (reply_to: number, text: string) => worker.fetch(new Request("http://127.0.0.1" + path + "/messages", {
+    method: "POST", headers: { "content-type": "application/json", "x-mailbox-key": second.key, "x-mailbox-agent": "1" },
+    body: JSON.stringify({ reply_to, text }),
+  }), local);
+  const unsolicited = post(first.key, "legacy spontaneous answer");
+  if (enabled) await ok(unsolicited);
+  else await denied(unsolicited, 409, "assistant_reply_required");
+  const uncalled = await ok(post(owner.key, "Follow, ordinary reference"));
+  await denied(answer(uncalled.id, "not explicitly called"), 409, "assistant_reply_required");
+  const ordered = await ok(post(owner.key, "@Lead → @Follow, compare"));
+  await denied(answer(ordered.id, "out of order"), 409, "assistant_reply_required");
+  const previous = await ok(post(first.key, "first response", ordered.id));
+  const replies = await Promise.all([answer(previous.id, "second response A"), answer(previous.id, "second response B")]);
+  expect(replies.map(r => r.status).sort()).toEqual([200,409]);
+  expect(await replies.find(r => r.status === 409)!.json()).toMatchObject({ error: "assistant_reply_required" });
+  const accepted = await replies.find(r => r.status === 200)!.json<{ id: number }>();
+  const rows = await db.prepare("SELECT id,reply_to FROM messages WHERE participant_id=? AND room_id=?")
+    .bind(second.participant_id, room_id).all();
+  expect(rows.results).toEqual([{ id: accepted.id, reply_to: previous.id }]);
+  const targets = await db.prepare("SELECT reply_id FROM question_targets WHERE question_id=? ORDER BY step")
+    .bind(ordered.id).all();
+  expect(targets.results).toEqual([{ reply_id: previous.id }, { reply_id: accepted.id }]);
+  const nested = await ok(post(owner.key, "@Follow, another question", previous.id));
+  await ok(answer(nested.id, "nested answer"));
+});
+
+it("accepts the mailbox HTTPS VAPID subject and preserves existing readiness checks", () => {
+  const settings = { WEB_PUSH_PUBLIC_KEY: "A".repeat(87), WEB_PUSH_PRIVATE_JWK: "fixture" };
+  for (const subject of ["https://mailbox.arsen-ai.com", "mailto:qa@example.invalid"]) {
+    expect(pushReady({ ...settings, WEB_PUSH_SUBJECT: subject })).toBe(true);
+  }
+  for (const subject of [undefined, "", "mailto:bad", "mailto:qa @example.invalid",
+    "http://mailbox.arsen-ai.com", "https://example.invalid", "https://mailbox.arsen-ai.com/",
+    "https://mailbox.arsen-ai.com?test=1", "https://mailbox.arsen-ai.com#test", " https://mailbox.arsen-ai.com"]) {
+    expect(pushReady({ ...settings, WEB_PUSH_SUBJECT: subject })).toBe(false);
+  }
+  const approved = { ...settings, WEB_PUSH_SUBJECT: "https://mailbox.arsen-ai.com" };
+  expect(pushReady({ ...approved, WEB_PUSH_PUBLIC_KEY: "" })).toBe(false);
+  expect(pushReady({ ...approved, WEB_PUSH_PRIVATE_JWK: undefined })).toBe(false);
+});
+
+it("restricts Chromium staging Push to its exact HTTPS origin and single registration token", () => {
+  const valid = "https://jmt17.google.com/fcm/send/local-synthetic:token_1";
+  expect(pushEndpoint(valid).href).toBe(valid);
+  for (const endpoint of [
+    valid.replace("https:", "http:"), valid.replace(".com/", ".com.example.invalid/"),
+    valid.replace(".com/", ".com:8443/"), valid.replace(".com/", ".com:443/"),
+    valid.replace("://", "://name@"), valid.replace("/fcm/send/", "/wp/"),
+    valid.replace("/fcm/send/", "/log/"), valid.replace(":token", "%2Ftoken"),
+    `${valid}/extra`, `${valid}?test=1`, `${valid}#test`,
+  ]) expect(() => pushEndpoint(endpoint)).toThrow();
+});
+
+it.each([
+  ["FCM", "https://fcm.googleapis.com/fcm/send/local-synthetic-only"],
+  ["Chromium staging", "https://jmt17.google.com/fcm/send/local-synthetic-only"],
+])("keeps %s Web Push empty, room-bound and revocable with explicit previews",async(_provider,endpoint)=>{
+  const s=await ok(signup()), a=await room(s.key), b=await room(s.key);
+  const human=await member(a.room_id,s.key,"방손님","human"), bot=await member(a.room_id,s.key);
+  const key=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},true,["sign","verify"]) as CryptoKeyPair;
+  const publicRaw=new Uint8Array(await crypto.subtle.exportKey("raw",key.publicKey) as ArrayBuffer);
+  const pub=btoa(String.fromCharCode(...publicRaw)).replaceAll("+","-").replaceAll("/","_").replaceAll("=","");
+  const cfg={...local,WEB_PUSH_PUBLIC_KEY:pub,WEB_PUSH_PRIVATE_JWK:JSON.stringify(await crypto.subtle.exportKey("jwk",key.privateKey)),WEB_PUSH_SUBJECT:"mailto:qa@example.invalid"};
+  const root="/api/rooms/"+a.room_id+"/push", receipt="9".repeat(64);
+  const form={receipt,endpoint,hide_preview:true};
+  const post=(path:string,credential:string|undefined,body:unknown)=>call(path,"POST",credential,body,cfg);
+  const inbox=async(token=receipt)=> (await post("/api/push/inbox",undefined,{receipt:token})).json<{notice:null|{body:string;test:boolean}}>();
+  expect((await (await call(root,"GET",human.key)).json<{available:boolean}>()).available).toBe(false);
+  await denied(post(root,bot.key,form),403,"forbidden");
+  await denied(post("/api/rooms/"+b.room_id+"/push",human.key,form),403,"forbidden");
+  await denied(post(root,human.key,{...form,endpoint:"https://example.invalid/push"}),400,"invalid");
+  await ok(post(root,human.key,form));
+  const stored=await db.prepare("SELECT endpoint_seal,receipt_hash FROM room_web_push").first<{endpoint_seal:string;receipt_hash:string}>();
+  expect(stored!.endpoint_seal).toMatch(/^gcm1\./);expect(stored!.receipt_hash).not.toBe(receipt);
+  const pushes:RequestInit[]=[];
+  vi.stubGlobal("fetch",vi.fn(async(url:string,init:RequestInit)=>{
+    expect(url).toBe(endpoint);expect(init.body).toBeUndefined();expect(init.redirect).toBe("manual");
+    const auth=new Headers(init.headers).get("authorization")!;
+    expect(auth).toContain(", k="+pub);const jwt=auth.substring(8).split(",")[0].split(".");
+    const decode=(s:string)=>Uint8Array.from(atob(s.replaceAll("-","+").replaceAll("_","/")),c=>c.charCodeAt(0));
+    expect(JSON.parse(new TextDecoder().decode(decode(jwt[1])))).toMatchObject({
+      aud: new URL(endpoint).origin, sub: cfg.WEB_PUSH_SUBJECT,
+    });
+    expect(await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},key.publicKey,decode(jwt[2]),new TextEncoder().encode(jwt.slice(0,2).join(".")))).toBe(true);
+    pushes.push(init);return new Response(null,{status:201});
+  }));
+  await ok(post(root+"/test",human.key,{receipt}));
+  expect((await inbox()).notice?.test).toBe(true);expect((await inbox()).notice).toBeNull();
+  await denied(post(root+"/test",human.key,{receipt}),429,"rate_limited");
+  expect((await inbox("7".repeat(64))).notice).toBeNull();
+  async function message(text:string,count:number){
+    await ok(post("/api/rooms/"+a.room_id+"/messages",s.key,{text}));
+    await vi.waitFor(()=>expect(pushes.length).toBe(count));
+  }
+  await message("비공개 본문",2);expect((await inbox()).notice?.body).toBe("새 글이 도착했습니다.");
+  await ok(post(root,human.key,{...form,hide_preview:false}));await message("기기에서만 보는 미리보기",3);
+  expect((await inbox()).notice?.body).toBe("기기에서만 보는 미리보기");
+  await ok(call(root,"DELETE",human.key,{receipt},cfg));expect(await db.prepare("SELECT count(*) n FROM room_web_push").first("n")).toBe(0);
+  await ok(post(root,human.key,form));await message("폐기 이후 표시 금지",4);
+  await ok(call("/api/rooms/"+a.room_id+"/participants/"+human.participant_id+"/revoke","POST",s.key,{}));
+  expect((await inbox()).notice).toBeNull();
 });

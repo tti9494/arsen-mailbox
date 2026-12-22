@@ -149,16 +149,19 @@ afterEach(() => {
 
 // ---- separation -----------------------------------------------------------------------------------------
 describe("separation", () => {
-  it("imports nothing but its own modules and binds only its own D1", () => {
+  it("imports only its own modules and the pinned account cryptography libraries, and binds only its own D1", () => {
     const sources = import.meta.glob(["../src/*.ts", "../public/js/assistant-defaults.js"], { query: "?raw", import: "default", eager: true }) as Record<
       string,
       string
     >;
     for (const [path, text] of Object.entries(sources)) {
       for (const m of text.matchAll(/^\s*import[^"']*["']([^"']+)["']/gm)) {
-        const sharedDefaults = (path === "../src/guide.ts" || path === "../src/v2.ts") &&
+        const sharedDefaults = ["../src/guide.ts", "../src/v2.ts", "../src/community.ts"].includes(path) &&
           m[1] === "../public/js/assistant-defaults.js";
-        expect((path.startsWith("../src/") && m[1].startsWith("./")) || sharedDefaults,
+        const changelog = path === "../src/community.ts" && m[1] === "../public/community-data.json";
+        const accountCrypto = path === "../src/account-oauth.ts" && m[1] === "oauth4webapi";
+        const storeData = path === "../src/store-catalog.ts" && m[1] === "../store-config/theme-gureumsongi-study.json";
+        expect(storeData || accountCrypto || (path.startsWith("../src/") && m[1].startsWith("./")) || sharedDefaults || changelog,
           `${path} imports ${m[1]}`).toBe(true);
       }
       expect(text).not.toMatch(/console\.(log|info|warn|error|debug)/);
@@ -458,8 +461,7 @@ describe("GET writes", () => {
 // ---- limits -------------------------------------------------------------------------------------------------------
 describe("limits", () => {
   it("rate-limits per key", async () => {
-    const start = Math.floor(Date.now() / 60_000) * 60_000 + 15_000;
-    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    vi.spyOn(Date, "now").mockReturnValue(Math.floor(Date.now() / 60_000) * 60_000 + 15_000);
     const roomId = await room();
     const a = await member(roomId, "부이1");
     const b = await member(roomId, "부이2");
@@ -469,7 +471,7 @@ describe("limits", () => {
     expect(limited.status).toBe(429);
     expect(await limited.text()).toContain("rate_limited");
     expect((await read(roomId, b.key)).status).toBe(200); // another key is unaffected
-    clock.mockReturnValue(start + 60_000);
+    await env.DB.exec("UPDATE participants SET read_minute=read_minute-60"); // the minute passes
     expect((await read(roomId, a.key)).status).toBe(200);
     const [sends] = LIMITS.send;
     for (let i = 0; i < sends; i++) expect((await post(roomId, b.key, { text: `글 ${i}` })).status).toBe(200);
@@ -529,7 +531,7 @@ describe("secret-looking text", () => {
     "verification code: 556677",
     "sk-ABCDEFGHIJKLMNOP",
     "Bearer abc.def",
-    "AKIA" + "A".repeat(16),
+    "AKIAABCDEFGHIJKLMNOP",
     "ghp_" + "a".repeat(30),
     "900101-1234567",
     "-----BEGIN RSA PRIVATE KEY-----",
@@ -576,7 +578,7 @@ describe("retention", () => {
     const ctx = createExecutionContext();
     await worker.scheduled(createScheduledController({ cron: "17 * * * *" }), env, ctx);
     await waitOnExecutionContext(ctx);
-    expect(await dump()).not.toContain("오래된 글");
+    expect(await env.DB.prepare("SELECT id FROM messages WHERE id=?").bind(old).first()).toBeNull();
     const row = await env.DB.prepare("SELECT reply_to FROM messages WHERE id = ?").bind(fresh).first();
     expect(row).toEqual({ reply_to: null });
   });
@@ -591,7 +593,7 @@ describe("retention", () => {
     const ctx = createExecutionContext();
     await worker.scheduled(createScheduledController({ cron: "17 * * * *" }), env, ctx);
     await waitOnExecutionContext(ctx);
-    expect(await dump()).toContain("29일 된 글");
+    expect(await (await read(roomId, p.key, "&since=0")).text()).toContain("29일 된 글");
   });
 });
 
@@ -635,4 +637,21 @@ describe("connection text and leaks", () => {
     const body = await r.text();
     expect(body).toBe('{"error":"internal"}');
   });
+});
+
+it("lets a legacy human key erase only its own stored post, even after key reissue", async () => {
+  const id = await room(), human = await member(id, "작성자", "human"), bot = await member(id, "비서");
+  const sent = await (await post(id,human.key,{ text: "단독 방 합성 글" })).json<{ id: number }>();
+  const erase = (key: string) => req("/api/rooms/" + id + "/messages/" + sent.id, {
+    method: "DELETE", headers: { ...JSON_TYPE, "x-mailbox-key": key }, body: JSON.stringify({ confirm: "글 삭제" }),
+  });
+  expect((await erase(bot.key)).status).toBe(403);
+  const updated = await req(`/admin/rooms/${id}/participants/${human.participant_id}/reissue`, {
+    method: "POST", headers: { ...ownerAuth(), ...JSON_TYPE }, body: "{}",
+  });
+  expect(updated.status).toBe(200);
+  const { key } = await updated.json<Issued>();
+  expect((await erase(human.key)).status).toBe(403);
+  expect((await erase(key)).status).toBe(200);
+  expect(await env.DB.prepare("SELECT id FROM messages WHERE id=?").bind(sent.id).first()).toBeNull();
 });

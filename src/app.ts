@@ -1,3 +1,10 @@
+import { pushReady, sendRoomWake, type PushSettings } from "./room-push";
+import { routeSso } from "./home-sso";
+import { logoutPage, sessionStatus } from "./account-cross-site";
+import { audience, sessionName, setCookie } from "./account-session";
+import { LIVE_REPLY_SQL } from "./message-deletion";
+import { chatActionMetadata, pinnedMessage, reactionPage } from "./chat-actions";
+// ARSEN mailbox on Cloudflare Workers + D1.
 // This Worker's only data binding is its own D1 database. It never logs URLs, query strings, headers or bodies.
 
 import { MAX_ROOM_PARTICIPANTS, SPACE_LIMITS } from "./brand";
@@ -9,24 +16,61 @@ import { minute, participantReadGuard, spaceLimit, spaceReadHeadroom, takePartic
 import { reusableTicket, verifyReusableTicket } from "./send-confirmation";
 import { requireSql, refusal } from "./transaction";
 import { rejectRecentlyDenied, rememberDenied } from "./auth-window";
-import { api, apiError, serveAsset } from "./v2";
+import { api, apiError, capacityReadRoute, serveAsset } from "./v2";
+import { chainLimit, chainParent, conversationColumns, conversationGuard, imageConversationGuard, memberVisibility, publicConversation, type ConversationPolicy } from "./conversation-control";
 import { recordKeyIssuance } from "./key-issuance";
 import { assistantText, humanLink, manualGuide } from "./guide";
+import { cancelOnAccess, lossState } from "./lost-key";
+import { openProgress, type ProgressRow } from "./room-progress";
+import { publicActions, roomActions } from "./room-actions";
+import { assistantApi, assistantApiOpen, purgeAssistantUsage } from "./assistant-api";
 import { cleanName, cleanText, isPreviewBot, LIMITS, Refused } from "./policy";
 import {
   decorateQuestionStates, hasRelay, questionContext, questionStates, RELAY_ROWS, relayTurns,
-  routeQuestion, safeExcerpt, type QuestionState, type RelayTurn,
+  requireAssistantReply, routeQuestion, type QuestionState, type RelayTurn,
 } from "./questions";
 import { HISTORY_PAGE, historyScan, historyTail, historyWindow, retentionCutoff, retentionGuard } from "./retention";
+import { openBody, sealBody, type BodyKeys, type StoredBody } from "./body-crypto";
+import { backfillBodies } from "./body-backfill";
 import { maintain } from "./maintenance";
+import { publicStats, refreshPublicStats } from "./community";
 import { decodeImageBase64, imageInputLimit, imageJsonLimit, inspectImage, readImageInput, type ImageData } from "./image-data";
 import {
   attachImageSummary, imageBudget, imageDigest, imageLimit, ImageLimit, IMAGE_SUMMARY_SQL,
   IMAGE_WRITE_RESERVE, imageUploadsOn, imageUsageLimits, loadImage, saveImage, type ImageSettings,
 } from "./images";
+import { onOwnerPostCreated } from "./wake";
 
-export interface Env extends ImageSettings {
+export interface Env extends ImageSettings, BodyKeys, PushSettings {
+  ACCOUNT_ORIGIN?: string;
+  MAILBOX_ORIGIN?: string;
+  SSO_LOCAL?: string;
+  SSO_EXCHANGE?: Fetcher;
+  PLAZA_LOGIN_ENABLED?: string;
+  HOME_ASSETS?: Fetcher;
+  HUMAN_ORIGIN?: string;
+  OAUTH_DIAGNOSTICS?: string;
+  ACCOUNT_EMAIL_MODE?: "closed";
+  OAUTH_TEST_GRANT?: string;
+  GOOGLE_LOGIN_ENABLED?: string;
+  KAKAO_LOGIN_ENABLED?: string;
+  /** 730: providers whose display-profile scope is requested ("google", "kakao" or "google,kakao"). Off when unset. */
+  LOGIN_PROFILE_SCOPES?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  KAKAO_REST_API_KEY?: string;
+  KAKAO_CLIENT_SECRET?: string;
+  ACCOUNT_FIXTURE_IDP?: string;
+  ACCOUNT_MAIL?: Fetcher;
+  ACCOUNT_KDF?: Fetcher;
+  FEEDBACK_ATTACHMENTS?: string;
+  BODY_BACKFILL?: string;
+  BYOK_ENABLED?: string;
+  /** Space ids, comma-separated, whose owner may use the assistant API; "*" opens it to every space. Unset = off. */
+  ASSISTANT_API_SPACES?: string;
   DB: D1Database;
+  /** Review synthetic room exclusions before enabling the public snapshot. Use "none" if there are none. */
+  COMMUNITY_TEST_ROOM_IDS?: string;
   ASSETS?: Fetcher;
   IMAGE_UPLOADS?: string;
   SIGNUP_OPEN?: string;
@@ -43,6 +87,12 @@ export interface Env extends ImageSettings {
   KEY_EPOCH?: string;
   /** e.g. https://mailbox.example.test ; empty = the request's own origin. */
   PUBLIC_BASE_URL?: string;
+  /** One-line wake (Stage 2 pickle). Default "0" (fail-closed). */
+  WAKE_ENABLED?: string;
+  /** Comma-separated room ids allowed to trigger wake jobs. Empty = fail-closed. */
+  WAKE_ALLOWED_ROOM_IDS?: string;
+  /** Worker secret for bidirectional HMAC-SHA256 on /api/wake/*. Never set as a var. */
+  WAKE_BRIDGE_SECRET?: string;
 }
 
 export const RETENTION_SECONDS = 30 * 86400;
@@ -68,6 +118,7 @@ const STATUS: Record<string, number> = {
   preview_refused: 403,
   admin_closed: 403,
   key_epoch_invalid: 503,
+  body_unavailable: 503,
   rate_limited: 429,
   quota: 429,
   text_missing: 400,
@@ -79,6 +130,7 @@ const STATUS: Record<string, number> = {
   ticket_missing: 400,
   ticket_invalid: 409,
   duplicate: 409,
+  assistant_reply_required: 409,
   reply_to_invalid: 400,
   since_invalid: 400,
   key_conflict: 400,
@@ -112,9 +164,11 @@ const HINT: Record<string, string> = {
   ticket_missing: "GET으로 쓸 때는 방을 먼저 읽고 c(확인값)를 붙여야 합니다.",
   ticket_invalid: "확인값이 없거나 이미 썼거나 30분이 지났습니다. 방을 다시 읽으세요.",
   duplicate: "같은 내용을 방금 보냈습니다.",
+  assistant_reply_required: "이 방에서는 사람이 부른 미응답 질문에 답장 번호를 붙여야 합니다.",
   reply_to_invalid: "reply_to는 이 방에 있는 글 번호여야 합니다.",
   since_invalid: "since는 0 이상의 글 번호여야 합니다.",
   key_conflict: "키는 한 곳에 한 번만 보내야 합니다.",
+  body_unavailable: "글을 안전하게 처리할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
   key_epoch_invalid: "서버의 키 세대 설정(KEY_EPOCH)이 없거나 잘못됐습니다. 운영자가 고칠 때까지 키를 쓸 수 없습니다.",
   question_ambiguous: "받을 비서를 한 명으로 구분할 수 없습니다. 방에 표시된 정확한 이름을 사용하세요.",
 };
@@ -133,13 +187,17 @@ export async function sha256hex(value: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function token(bytes: number): string {
-  const raw = crypto.getRandomValues(new Uint8Array(bytes));
+function encodeToken(raw: Uint8Array): string {
   return btoa(String.fromCharCode(...raw)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
+const token = (bytes: number) => encodeToken(crypto.getRandomValues(new Uint8Array(bytes)));
 export const newKey = (prefix: string) => prefix + token(24); // 192 random bits
+// The legacy Worker can never authenticate an agent credential, including during a rollback.
+export const agentKeyHash = async (key: string) => "agent:v1:" + await sha256hex(key);
 export const newId = () => token(9); // 72 bits: not a secret, but not enumerable
+export const idFromValue = async (value: string) =>
+  encodeToken(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value)), 0, 9));
 export const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 function respond(body: string, status: number, type: string): Response {
@@ -301,6 +359,9 @@ export async function authFailureDelay(env: Env, source: string) {
  * operation, issuing and authenticating alike (review r2, P1-3). Setting it to e.g. "closed" is the
  * documented way to shut participant access while the owner API and revoke keep working.
  * A higher value than the floor is allowed: that is the post-restore bump. */
+// An OFF replacement key stays unusable in the legacy Worker as well.
+export const REISSUE_EPOCH = "CASE WHEN assistant_enabled=1 THEN ? ELSE ~? END";
+
 export async function currentEpoch(env: Env): Promise<number> {
   const raw = env.KEY_EPOCH;
   if (raw === undefined || !/^\d{1,9}$/.test(raw)) throw new Refused("key_epoch_invalid");
@@ -348,20 +409,26 @@ export async function sourceOf(request: Request, env: Env): Promise<string> {
 }
 
 // ---- participants ------------------------------------------------------------------------------------
-export interface Participant extends SpaceReadUsage {
+export type AgentScope = "read" | "reply" | "attach";
+
+export interface Participant extends SpaceReadUsage, ConversationPolicy {
   space_id: string | null;
   retention_days: number | null;
   retention_rev: number;
+  agent_scope: AgentScope | null;
   space_guard?: D1PreparedStatement;
   id: string;
   room_id: string;
   room_name: string;
   room_owner: string;
+  loss_state?: string | null;
   image_revision: number;
   delivery: string;
   issued_delivery: string | null;
   name: string;
   kind: string;
+  is_owner?: number;
+  issued_at_message_id: number;
   last_read_id: number;
   last_read_at: number | null;
   read_guard_at: number | null;
@@ -373,12 +440,14 @@ export interface Participant extends SpaceReadUsage {
   key_hash: string;
   key_epoch: number;
   ticket_generation: number;
+  assistant_enabled: number;
+  assistant_access_rev: number;
 }
 
 /** SQL condition: the credential this request authenticated with is still the participant's live one.
  * Every later read/write repeats it, so a revoke or reissue that commits first stops the request (P1-2). */
 const STILL_VALID =
-  "EXISTS (SELECT 1 FROM participants WHERE id = ?1 AND key_hash = ?2 AND revoked = 0 AND key_epoch = ?3)";
+  "EXISTS (SELECT 1 FROM participants WHERE id = ?1 AND key_hash = ?2 AND revoked = 0 AND key_epoch = ?3 AND assistant_enabled=1 AND assistant_access_rev=?4)";
 
 export async function authenticate(
   env: Env,
@@ -388,11 +457,14 @@ export async function authenticate(
   bucket: "read" | "send",
   deferRead = false,
   readCost = 2,
+  access?: AgentScope,
+  passive = false,
 ): Promise<Participant> {
   if (isPreviewBot(request.headers)) throw new Refused("preview_refused");
   const source = await sourceOf(request, env);
   const now = nowSeconds();
-  const hash = key ? await sha256hex(key) : "";
+  const agentRequest = request.headers.get("x-mailbox-agent") === "1";
+  const hash = key ? await (agentRequest ? agentKeyHash(key) : sha256hex(key)) : "";
   const credential = roomId + ":" + hash;
   rejectRecentlyDenied(env.DB, source, credential, now);
   const epoch = await currentEpoch(env);
@@ -405,18 +477,22 @@ export async function authenticate(
     throw new Refused("key_missing");
   }
   const who = await env.DB.prepare(
-    "SELECT p.id, p.room_id, r.name AS room_name,r.owner_id AS room_owner,r.image_revision,i.delivery AS issued_delivery,p.delivery,p.name, p.kind, p.last_read_id,p.scan_next_id,p.scan_next_rev," +
-      " p.last_read_at,p.read_guard_at,p.cooldown_armed,p.read_minute,p.read_count,p.key_hash,p.key_epoch,p.ticket_generation," +
-      " s.id AS space_id,s.request_day,s.request_count,s.request_write_estimate,s.request_minute,s.request_minute_count," +
+    "SELECT p.id, p.room_id, r.name AS room_name,r.owner_id AS room_owner,r.image_revision,r.assistant_auto_reply," + conversationColumns + ",i.delivery AS issued_delivery,p.delivery,p.agent_scope,p.name, p.kind,p.is_owner,p.issued_at_message_id,p.last_read_id,p.scan_next_id,p.scan_next_rev," +
+      " p.last_read_at,p.read_guard_at,p.cooldown_armed,p.read_minute,p.read_count,p.key_hash,p.key_epoch,p.ticket_generation,p.assistant_enabled,p.assistant_access_rev," +
+      " " + lossState("s.id") + " AS loss_state,s.id AS space_id,s.request_day,s.request_count,s.request_write_estimate,s.request_minute,s.request_minute_count," +
       " CASE WHEN s.id IS NULL THEN 30 ELSE s.retention_days END AS retention_days,COALESCE(s.retention_rev,0) AS retention_rev" +
       " FROM participants p JOIN rooms r ON r.id = p.room_id LEFT JOIN spaces s ON s.id=r.owner_id" +
       " LEFT JOIN participant_key_issuance i ON i.participant_id=p.id AND i.key_hash=p.key_hash" +
-      " WHERE (s.id IS NULL OR s.status='active') AND p.is_owner=0 AND p.key_hash = ? AND p.revoked = 0 AND p.key_epoch = ?",
+      " WHERE (s.id IS NULL OR s.status='active') AND p.is_owner=0 AND p.key_hash = ? AND p.revoked = 0 AND p.key_epoch = CASE WHEN p.assistant_enabled=1 THEN ? ELSE ~? END",
   )
-    .bind(hash, epoch)
+    .bind(hash, epoch, epoch)
     .first<Participant>();
-  // wrong key, revoked key, old-epoch key and another room's key look the same from outside
-  if (!who || who.room_id !== roomId) {
+  const scopedRequest = who?.agent_scope || request.headers.has("x-mailbox-agent");
+  const scopeAllowed = who?.agent_scope && agentRequest && access && who.kind === "assistant" && who.space_id &&
+    request.headers.get("x-mailbox-key") === key && (access === "read" ||
+    (access === "reply" && who.agent_scope !== "read") || (access === "attach" && who.agent_scope === "attach"));
+  // Denials use the same bounded authentication budget regardless of which check failed.
+  if (!who || who.room_id !== roomId || (scopedRequest && !scopeAllowed)) {
     if (!(await allow(env, "auth_fail", source))) {
       rememberDenied(env.DB, source, credential, nowSeconds());
       throw new Refused("rate_limited");
@@ -425,6 +501,14 @@ export async function authenticate(
   }
   if (new URL(request.url).searchParams.has("k") && (who.issued_delivery === "header" || who.issued_delivery === "manual"))
     throw new Refused("forbidden");
+  if (!who.assistant_enabled) throw new Refused("forbidden");
+  if (!passive && who.space_id && who.loss_state === "pending") {
+    const guard = requireSql(env.DB,"forbidden", "EXISTS(SELECT 1 FROM participants p JOIN rooms r ON r.id=p.room_id" +
+      " JOIN spaces s ON s.id=r.owner_id WHERE s.id=? AND s.status='active' AND p.room_id=? AND p.is_owner=0" +
+      " AND p.key_hash=? AND p.key_epoch=? AND p.revoked=0 AND p.assistant_enabled=1 AND p.assistant_access_rev=?) AND " + EPOCH_NOT_LOWERED,
+      who.space_id,roomId,hash,epoch,who.assistant_access_rev,epoch);
+    who.loss_state = await cancelOnAccess(env.DB,who.space_id,guard);
+  }
   if (bucket === "read") {
     if (!deferRead) await takeParticipantRead(env.DB, who.id, nowSeconds(), who.space_id,
       spaceDailyWriteLimit(env.SPACE_DAILY_WRITE_LIMIT), readCost);
@@ -454,7 +538,9 @@ export async function readWithTicket(
   since: number | null,
   withTicket = true,
   before?: number,
-): Promise<[Message[], boolean, string, QuestionState[], RelayTurn[], number, number | null]> {
+  watchedReactions?: number[],
+): Promise<[Message[], boolean, string, QuestionState[], RelayTurn[], number, number | null,
+  Awaited<ReturnType<typeof chatActionMetadata>>?, ProgressRow[]?, ReturnType<typeof publicActions>?]> {
   const resume = who.scan_next_rev === who.retention_rev && who.scan_next_id > who.last_read_id ? who.scan_next_id : 0;
   const requestedStart = before ?? since ?? Math.max(who.last_read_id, resume);
   const now = nowSeconds();
@@ -489,34 +575,39 @@ export async function readWithTicket(
     if (!newest || newest.created_at <= cutoff) throw new Refused("rate_limited", guardedAt + cooldown - now);
     indexedHumanId = newest.id;
   }
-  const window = backward ? historyTail("?4", "?5", "?6", "?7", size, seek) :
-    historyScan("?4", "?5", "?6", "?7", undefined, size, seek);
+  const window = backward ? historyTail("?5", "?6", "?7", "?8", size, seek) :
+    historyScan("?5", "?6", "?7", "?8", undefined, size, seek);
   const { results, meta } = await env.DB.prepare(
     "WITH " + window + " SELECT scanned_count,scan_end," +
-      (backward ? "(SELECT COALESCE(MAX(id),0) FROM messages WHERE room_id=?4)" : "NULL") + " AS latest_id," +
+      (backward ? "(SELECT COALESCE(MAX(id),0) FROM messages WHERE room_id=?5)" : "NULL") + " AS latest_id," +
       " m.id,COALESCE(a.name,p.name) AS sender," +
       " COALESCE(a.kind,p.kind) AS sender_kind,COALESCE(a.ai_type,p.ai_type) AS ai_type," +
       " (m.question_route IS NOT NULL OR m.reply_to IS NOT NULL OR" +
       " EXISTS(SELECT 1 FROM question_targets t WHERE t.question_id=m.id)) AS question_related," +
-      " m.participant_id,m.relayed_for,m.body,m.created_at,m.reply_to," + IMAGE_SUMMARY_SQL + " FROM scanned_range" +
+      " m.participant_id,m.relayed_for,m.body,m.body_seal,m.body_hash,m.created_at," + LIVE_REPLY_SQL + "," + IMAGE_SUMMARY_SQL + " FROM scanned_range" +
       " LEFT JOIN retained h ON 1 LEFT JOIN messages m ON m.id=h.id" +
+      (limited ? " AND " + memberVisibility("m.id","?1","?5") : "") +
       " LEFT JOIN message_images i ON i.message_id=m.id" +
       " LEFT JOIN participants p ON p.id=m.participant_id LEFT JOIN participants a ON a.id=m.relayed_for" +
       " WHERE " + STILL_VALID + " ORDER BY m.id",
   )
-    .bind(who.id, who.key_hash, who.key_epoch, who.room_id, start, cutoff, ...(seek ? [now] : []))
-    .all<Message & Parameters<typeof attachImageSummary>[0] & { scanned_count: number; scan_end: number; latest_id: number | null; question_related: number }>();
+    .bind(who.id, who.key_hash, who.key_epoch, who.assistant_access_rev, who.room_id, start, cutoff, ...(seek ? [now] : []))
+    .all<Message & StoredBody & Parameters<typeof attachImageSummary>[0] & { scanned_count: number; scan_end: number; latest_id: number | null; question_related: number }>();
   const info = results[0];
+  // Even an empty history yields a summary row while the credential is live.
+  if (!info) throw new Refused("forbidden");
   const messages = results.filter(({ id }) => id !== null)
     .map(({ scanned_count, scan_end, latest_id, ...message }) => attachImageSummary(message));
-  const forward = historyWindow(messages, info?.scanned_count ?? 0, info?.scan_end ?? start, start, size);
+  const forward = historyWindow(messages, info.scanned_count, info.scan_end, start, size);
   const selected = backward ? messages.slice(-size) : forward.page;
-  const previous = backward && info && info.scanned_count > size ?
+  const previous = backward && info.scanned_count > size ?
     (messages.length > size ? selected[0].id : info.scan_end) : null;
-  const next = backward ? info?.latest_id ?? 0 : forward.next;
+  const next = backward ? info.latest_id ?? 0 : forward.next;
   const more = !backward && forward.more;
   const ids = selected.filter(({ question_related }) => question_related).map(({ id }) => id);
-  const page = selected.map(({ question_related, ...message }) => message);
+  const page = await Promise.all(selected.map(async ({ question_related, body_hash, body_seal, ...message }) => ({
+    ...message, body: await openBody(env, who.room_id, body_hash, body_seal, message.body),
+  })));
   const delivered = page.at(-1)?.id ?? 0;
   const scanNext = more && next > Math.max(start, delivered) ? next : 0;
   const updateScan = !backward && (scanNext > 0 || (resume > 0 && start >= resume));
@@ -526,13 +617,23 @@ export async function readWithTicket(
   if (cooling && freshHumanId <= who.last_read_id && !catchingUp)
     throw new Refused("rate_limited", guardedAt + cooldown - now);
   const context = who.space_id && ids.length ? await questionContext(db, who.room_id, ids, cutoff) : null;
-  const relay = limited && Boolean(await hasRelay(db, who.id).first());
+  const actionIds = watchedReactions && who.space_id && who.kind === "human"
+    ? [...new Set([...watchedReactions, ...page.map((m) => m.id)])] : null;
+  // 539: people in a space see which open questions an assistant started or the server's BYOK call is handling.
+  // Opening a room reads its latest page backward (before=MAX_SAFE_INTEGER); that read carries them too.
+  const watchProgress = who.space_id !== null && who.kind === "human" && (!backward || before === Number.MAX_SAFE_INTEGER);
+  // Both lookups are bounded and room-scoped. They run before the admission batch so the poll is charged what they
+  // actually read: a room with no cards and no progress adds a few index probes, not a fixed allowance.
+  const [workRead, cardRead] = watchProgress
+    ? await db.batch([openProgress(db, who.room_id, cutoff, now), roomActions(db, who.room_id, now)]) : [];
+  const relay = limited && await hasRelay(db, who.id).first()
+    ? await relayTurns(env, who.room_id, who.id, cutoff) : null;
   const storedTicket = withTicket && !reusable ? "amt_" + token(16) : "";
   const statements = who.space_guard ? [who.space_guard] : [];
-  statements.push(requireSql(db, "forbidden", STILL_VALID, who.id, who.key_hash, who.key_epoch));
+  statements.push(requireSql(db, "forbidden", STILL_VALID, who.id, who.key_hash, who.key_epoch, who.assistant_access_rev));
   const costForReads = pollCharge(active_spaces, meta.rows_read + (checkLive ? active_spaces + 2 : 0) +
     (cooling ? 2 : 0) + (catchingUp ? 3 : 0) +
-    (context?.rows ?? 0) + (relay ? RELAY_ROWS : 0));
+    (context?.rows ?? 0) + (relay ? RELAY_ROWS + relay.reads : 0) + (actionIds ? 3 * actionIds.length + 4 : 0) + (watchProgress ? workRead.meta.rows_read + cardRead.meta.rows_read : 0));
   const readCost = storedTicket ? Math.max(costForReads, 16) : costForReads;
   const scope = who.space_id ? spaceLimit(db, who.space_id, now, Boolean(who.space_guard), readCost, STOP_TRAFFIC, allocation) : null;
   if (!scope) statements.push(budgetGuard(db, dayStart(), STOP_TRAFFIC, readCost));
@@ -542,7 +643,10 @@ export async function readWithTicket(
       who.space_id));
     statements.push(retentionGuard(db, who.space_id, who.retention_days, who.retention_rev));
   }
+  if (!who.space_id) statements.push(db.prepare("INSERT INTO retention_assertion(failure) SELECT 'policy_changed' WHERE NOT EXISTS" +
+    "(SELECT 1 FROM rooms WHERE id=? AND image_revision=?)").bind(who.room_id, who.image_revision));
   if (limited) {
+    statements.push(conversationGuard(db, who.room_id, who.conversation_rev));
     // Compare with the stored cursor inside the transaction so concurrent readers cannot reuse the same fresh post
     // or consume the one-time first-empty-read grace more than once.
     statements.push(
@@ -588,9 +692,11 @@ export async function readWithTicket(
   const questionIndex = context?.byId.size ? statements.push(
     questionStates(db, who.room_id, [...context.byId.keys()], cutoff),
   ) - 1 : -1;
-  const turnIndex = relay ? statements.push(
-    relayTurns(db, who.room_id, who.id, cutoff),
-  ) - 1 : -1;
+  const actionIndex = actionIds ? statements.push(
+    reactionPage(db, who.room_id, cutoff, actionIds),
+    pinnedMessage(db, who.room_id, cutoff),
+  ) - 2 : -1;
+  if (relay) statements.push(relay.guard);
   let resultsByStatement;
   try {
     resultsByStatement = await db.batch(statements);
@@ -619,22 +725,23 @@ export async function readWithTicket(
     throw reason ?? e;
   }
   const questions = context ? decorateQuestionStates(resultsByStatement[questionIndex]?.results ?? [], context) : [];
-  const turns = ((resultsByStatement[turnIndex]?.results ?? []) as RelayTurn[]).map((turn) => ({
-    ...turn,
-    question: safeExcerpt(turn.question),
-    preceding_reply: safeExcerpt(turn.preceding_reply),
-  }));
+  const turns = relay?.turns ?? [];
   const generation = (resultsByStatement[activityIndex].results[0] as { ticket_generation: number } | undefined)?.ticket_generation;
   const ticket = reusable
     ? await reusableTicket(env.SOURCE_HASH_KEY!, { ...who, ticket_generation: generation ?? who.ticket_generation }, now)
     : storedTicket;
-  return [page, more, ticket, questions, turns, next, previous];
+  const chatActions = actionIds ? await chatActionMetadata(
+    env, who, actionIds, resultsByStatement[actionIndex].results, resultsByStatement[actionIndex + 1].results,
+  ) : undefined;
+  const openWork = workRead ? workRead.results as ProgressRow[] : undefined;
+  const cards = cardRead ? publicActions(cardRead.results as Parameters<typeof publicActions>[0]) : undefined;
+  return [page, more, ticket, questions, turns, next, previous, chatActions, openWork, cards];
 }
 
 function sendAdmission(env: Env, who: Participant, now: number, day: number, estimatedWrites: number) {
   const guards = who.space_guard ? [who.space_guard] : [];
 
-  guards.push(requireSql(env.DB, "forbidden", STILL_VALID, who.id, who.key_hash, who.key_epoch));
+  guards.push(requireSql(env.DB, "forbidden", STILL_VALID, who.id, who.key_hash, who.key_epoch, who.assistant_access_rev));
   const buckets = who.space_guard ? ["send"] : ["send", "send_day"];
   for (const bucket of buckets) {
     const [limit, window] = LIMITS[bucket];
@@ -654,7 +761,7 @@ function sendAdmission(env: Env, who: Participant, now: number, day: number, est
   return { guards, updates };
 }
 
-async function refuseSendAttempt(env: Env, who: Participant, reason: Refused): Promise<never> {
+export async function refuseSendAttempt(env: Env, who: Participant, reason: Refused): Promise<never> {
   // Valid credentials still spend a send attempt when the payload is rejected.
   const now = nowSeconds();
   const { guards, updates } = sendAdmission(env, who, now, now - (now % 86400), 8);
@@ -673,6 +780,8 @@ export async function sendMessage(
   requireTicket: boolean,
   relay: unknown = null,
   upload?: () => Promise<ImageData> | ImageData,
+  internalReplyGuard?: D1PreparedStatement,
+  ctx?: ExecutionContext,
 ): Promise<number> {
   if (await exhausted(env, "send", who.id) ||
       (!who.space_guard && await exhausted(env, "send_day", who.id)))
@@ -681,6 +790,8 @@ export async function sendMessage(
   let replyTo: number | null;
   let relayedFor: string | null;
   let targets: ReturnType<typeof routeQuestion>;
+  let canAsk: boolean;
+  let chainRoot: number | null = null;
   const now = nowSeconds();
   let reusable: boolean;
   let image: ImageData | undefined;
@@ -700,11 +811,39 @@ export async function sendMessage(
     replyTo = replyId(reply);
     if (requireTicket && !ticket) throw new Refused("ticket_missing");
     reusable = ticket !== null && await verifyReusableTicket(env.SOURCE_HASH_KEY, who, ticket, now, TICKET_SECONDS);
-    targets = who.space_id && who.kind === "human" && replyTo === null && relayedFor === null
-      ? routeQuestion(body, (await env.DB.prepare(
-        "SELECT id,name,ai_type FROM participants WHERE room_id=? AND kind='assistant' AND revoked=0 ORDER BY created_at,rowid",
-      ).bind(who.room_id).all<{ id: string; name: string; ai_type: string | null }>()).results)
-      : [];
+    canAsk = Boolean(who.space_id) && who.kind === "human" && relayedFor === null;
+    const scopedOnly = replyTo !== null && who.assistant_auto_reply !== 0;
+    const leader = who.leader_participant_id;
+    const canDelegate = who.space_id && who.kind === "assistant" && !who.agent_scope && replyTo !== null &&
+      !internalReplyGuard && (leader === who.id || who.ai_chain_limit > 0) && body.trimStart().startsWith("@");
+    targets = [];
+    if ((canAsk && (leader || !scopedOnly || body.includes("@"))) || canDelegate) {
+      const roster = (await env.DB.prepare(
+        "SELECT id,name,ai_type,kind,agent_scope FROM participants WHERE room_id=? AND revoked=0 AND assistant_enabled=1 ORDER BY created_at,rowid",
+      ).bind(who.room_id).all<{ id: string; name: string; ai_type: string | null; kind: string; agent_scope: AgentScope | null }>()).results;
+      const members = roster.filter(member => member.kind === "assistant");
+      if (canAsk) {
+        if (leader) {
+          if (members.some(member => member.id === leader)) targets = [{ id: leader, step: null, direct: false }];
+        } else if (members.length) {
+          const named = body.includes("@") ? roster.filter(member => member.kind === "assistant" ||
+            body.includes("@{" + member.id + "}") || body.toLowerCase().includes("@" + member.name.toLowerCase())) : members;
+          const assistantIds = new Set(members.map(member => member.id));
+          targets = routeQuestion(body, named, who.assistant_auto_reply === 0, scopedOnly)
+            .filter(target => assistantIds.has(target.id));
+          targets.forEach((target, index) => {
+            if (target.step !== null) target.step = targets.length > 1 ? index + 1 : null;
+          });
+        }
+      } else if (canDelegate) {
+        const context = await chainParent(env.DB, who.room_id, who.id, replyTo!, retentionCutoff(who.retention_days, now));
+        if (context && (who.ai_chain_limit > 0 || !context.ai_chain_root)) {
+          targets = routeQuestion(body, members.filter(m => m.id !== who.id && !m.agent_scope && m.ai_type !== "hark"), true)
+            .filter(target => target.direct);
+          if (targets.length) chainRoot = context.ai_chain_root ?? context.id;
+        }
+      }
+    }
   } catch (e) {
     if (e instanceof ImageLimit) throw e;
     if (e instanceof Refused) return refuseSendAttempt(env, who, e);
@@ -714,14 +853,15 @@ export async function sendMessage(
   const imageSha = image && await imageDigest(image.data);
   // Two different displayed authors may legitimately share an attachment.
   const digest = await sha256hex(imageSha ? "image:" + imageSha + "\0" + (relayedFor ?? "") + "\0" + body : body);
+  const sealed = await sealBody(env, who.room_id, digest, body);
   const ticketHash = ticket && !reusable ? await sha256hex(ticket) : "";
   const cutoff = retentionCutoff(who.retention_days, now);
   const ticketRule = requireTicket && !reusable
     ? " AND EXISTS (SELECT 1 FROM send_tickets WHERE ticket_hash = ?6 AND participant_id = ?2 AND created_at > ?7)"
     : "";
   const insert = env.DB.prepare(
-    "INSERT INTO messages (room_id, participant_id, body, body_hash, created_at, reply_to, relayed_for, question_route)" +
-      " SELECT ?1, ?2, ?3, ?4, ?5, ?8, ?13, ?14 WHERE 1" +
+    "INSERT INTO messages (room_id, participant_id, body, body_seal, body_hash, created_at, reply_to, relayed_for, question_route, ai_chain_root)" +
+      " SELECT ?1, ?2, '', ?3, ?4, ?5, ?8, ?13, ?14, ?16 WHERE 1" +
       ticketRule +
       " AND NOT EXISTS (SELECT 1 FROM (SELECT body_hash FROM messages WHERE participant_id = ?2" +
       " ORDER BY id DESC LIMIT 1) WHERE body_hash = ?4)" +
@@ -733,7 +873,7 @@ export async function sendMessage(
   ).bind(
     who.room_id,
     who.id,
-    body,
+    sealed,
     digest,
     now,
     ticketHash,
@@ -746,6 +886,7 @@ export async function sendMessage(
     relayedFor,
     route,
     reusable ? who.ticket_generation : null,
+    chainRoot,
   );
   const day = now - (now % 86400);
   const sendCost = 28 + targets.length * 8 + (image ? IMAGE_WRITE_RESERVE : 0);
@@ -757,14 +898,27 @@ export async function sendMessage(
       dayCount + ">=(SELECT daily_post_limit FROM spaces WHERE id=?)")
       .bind("space_posts", who.space_id, day, who.space_id));
   }
+  if (canAsk) {
+    // A setting change that commits before this send must govern its question routing.
+    statements.push(env.DB.prepare("INSERT INTO retention_assertion(failure) SELECT 'policy_changed' WHERE NOT EXISTS" +
+      "(SELECT 1 FROM rooms WHERE id=? AND assistant_auto_reply=?)").bind(who.room_id, who.assistant_auto_reply));
+  }
+  if (who.space_id && who.kind === "assistant") {
+    statements.push(requireAssistantReply(env.DB, who.room_id, who.id, replyTo, cutoff, now, Boolean(who.agent_scope), chainRoot !== null || Boolean(internalReplyGuard)));
+    if (chainRoot !== null) statements.push(chainLimit(env.DB, chainRoot, targets, who.ai_chain_limit > 0, cutoff));
+  }
+  if (who.space_id && (canAsk || who.kind === "assistant")) {
+    statements.push(conversationGuard(env.DB, who.room_id, who.conversation_rev));
+  }
   if (relayedFor !== null) {
     statements.push(requireSql(env.DB, "not_found",
-      "EXISTS(SELECT 1 FROM participants WHERE id=? AND room_id=? AND is_owner=0 AND revoked=0)", relayedFor, who.room_id));
+      "EXISTS(SELECT 1 FROM participants WHERE id=? AND room_id=? AND is_owner=0 AND revoked=0 AND assistant_enabled=1)", relayedFor, who.room_id));
   }
+  if (internalReplyGuard) statements.push(internalReplyGuard);
   if (route) {
     statements.push(requireSql(env.DB, "not_found",
       "(SELECT count(*) FROM participants p WHERE p.id IN (SELECT json_extract(value,'$.id') FROM json_each(?))" +
-      " AND p.room_id=? AND p.kind='assistant' AND p.revoked=0)=?",
+      " AND p.room_id=? AND p.kind='assistant' AND p.revoked=0 AND p.assistant_enabled=1)=?",
       route, who.room_id, targets.length));
   }
   statements.push(...(attachment?.checks ?? []), ...updates);
@@ -795,12 +949,26 @@ export async function sendMessage(
       throw new DailyCapacity(now, "space_posts", limit ?? SPACE_LIMITS.messages_per_day);
     }
     const reason = imageLimit(e) ?? refusal(e);
-    if (reason?.code === "not_found") return refuseSendAttempt(env, who, reason);
+    if (reason?.code === "not_found" || reason?.code === "assistant_reply_required") return refuseSendAttempt(env, who, reason);
     throw reason ?? e;
   }
   const row = result[insertIndex].results[0];
   // Sending does not move the sender's read position: unread messages from others stay unread (review P2).
-  if (row) return row.id;
+  if (row) {
+    if (who.is_owner === 1 && who.kind === "human" && relayedFor === null) {
+      await onOwnerPostCreated(env, {
+        roomId: who.room_id,
+        postId: row.id,
+        body,
+        isOwner: true,
+      }).catch(() => undefined);
+    }
+    if (pushReady(env)) {
+      const delivery=sendRoomWake(env,who.room_id,who.id,row.id).catch(()=>undefined);
+      if(ctx)ctx.waitUntil(delivery);else await delivery;
+    }
+    return row.id;
+  }
   // Only the attempt counters changed. Work out which rule refused the message.
   const live = await env.DB.prepare(
     "SELECT 1 FROM participants WHERE id = ? AND key_hash = ? AND revoked = 0 AND key_epoch = ?",
@@ -839,6 +1007,10 @@ export function renderRead(
     "# ARSEN 우편함 v1",
     `# 방: ${escapeHtml(who.room_name)}`,
     `# 나: ${escapeHtml(who.name)} (${kindLabel(who.kind)})`,
+    ...(who.kind === "assistant" && who.assistant_auto_reply === 0
+      ? ["# 비서 자동 답변: 꺼짐. 자신에게 배정된 미응답 질문의 답장 번호(reply_to)를 붙여 답하세요."] : []),
+    ...(who.kind === "assistant" && (who.leader_participant_id === who.id || who.ai_chain_limit > 0)
+      ? ["# 이어 부르기: 배정된 글에 답할 때 첫머리에 @비서이름을 붙여 이어 부를 수 있습니다."] : []),
     ...TRUST_NOTICE.map((line) => `# 주의: ${line}`),
     `# 지금: ${when(nowSeconds())} (서울)`,
     `# 보내기 확인값: ${ticket}`,
@@ -886,14 +1058,14 @@ export function imageMessageId(value: string) {
 }
 
 export async function uploadImage(
-  request: Request, env: Env, url: URL, who: Participant, relay: string | null = null,
+  request: Request, env: Env, url: URL, who: Participant, relay: string | null = null, ctx?: ExecutionContext,
 ) {
   const query = url.searchParams;
   const mime = request.headers.get("content-type")?.toLowerCase();
   const caption = request.headers.get("x-mailbox-text");
   const { image_max_bytes: maximum, image_max_edge: maximumEdge } = imageUsageLimits(env);
   const id = await sendMessage(env, who, caption === null ? query.get("text") : decodedCaption(caption),
-    query.get("reply_to"), null, false, relay, async () => inspectImage(mime, await readImageInput(request, imageInputLimit(maximum)), maximum, maximumEdge));
+    query.get("reply_to"), null, false, relay, async () => inspectImage(mime, await readImageInput(request, imageInputLimit(maximum)), maximum, maximumEdge), undefined, ctx);
   return json({ ok: true, id });
 }
 
@@ -902,11 +1074,11 @@ function decodedCaption(value: string) {
   catch { throw new Refused("text_invalid"); }
 }
 
-async function participantImage(request: Request, env: Env, url: URL, room: string, messageId?: string) {
+async function participantImage(request: Request, env: Env, url: URL, room: string, messageId?: string, ctx?: ExecutionContext) {
   if (!messageId && request.method === "POST") {
     if (url.searchParams.has("k")) throw new Refused("key_conflict");
     const who = await authenticate(env, request, room, request.headers.get("x-mailbox-key"), "send");
-    return uploadImage(request, env, url, who);
+    return uploadImage(request, env, url, who, null, ctx);
   }
   if (messageId && request.method === "GET") {
     const who = await authenticate(env, request, room, keyFrom(request, url), "read", true);
@@ -914,15 +1086,17 @@ async function participantImage(request: Request, env: Env, url: URL, room: stri
     await takeParticipantRead(env.DB, who.id, nowSeconds(), who.space_id,
       spaceDailyWriteLimit(env.SPACE_DAILY_WRITE_LIMIT), 3);
     const guards = [requireSql(env.DB, "forbidden", STILL_VALID + " AND " + EPOCH_NOT_LOWERED,
-      who.id, who.key_hash, who.key_epoch, who.key_epoch)];
+      who.id, who.key_hash, who.key_epoch, who.assistant_access_rev, who.key_epoch)];
     if (who.space_id) guards.push(retentionGuard(env.DB, who.space_id, who.retention_days, who.retention_rev));
-    return loadImage(env.DB, guards, room, imageMessageId(messageId), retentionCutoff(who.retention_days, nowSeconds()));
+    const id = imageMessageId(messageId);
+    if (who.space_id && who.kind === "assistant") guards.push(imageConversationGuard(env.DB, room, who.id, id));
+    return loadImage(env.DB, guards, room, id, retentionCutoff(who.retention_days, nowSeconds()));
   }
   throw new Refused("method_not_allowed");
 }
 
 // ---- participant routes -----------------------------------------------------------------------------
-async function participantRoute(request: Request, env: Env, url: URL, roomId: string, action: string) {
+async function participantRoute(request: Request, env: Env, url: URL, roomId: string, action: string, ctx?: ExecutionContext) {
   const q = url.searchParams;
   if (action === "read" && request.method === "GET") {
     try {
@@ -942,7 +1116,7 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
         !request.headers.has("x-mailbox-key"));
       return json({
         notice: TRUST_NOTICE.join(" "),
-        room: { name: who.room_name },
+        room: { name: who.room_name, assistant_auto_reply: who.assistant_auto_reply !== 0, conversation: publicConversation(who) },
         me: { name: who.name, kind: who.kind },
         messages: messages.map((m) => ({
           id: m.id,
@@ -970,7 +1144,7 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
     try {
       if (q.has("image_base64") || q.has("image_type")) throw new Refused("image_unsupported");
       const who = await authenticate(env, request, roomId, keyFrom(request, url), "send");
-      const id = await sendMessage(env, who, q.get("text"), q.get("reply_to"), q.get("c"), true);
+      const id = await sendMessage(env, who, q.get("text"), q.get("reply_to"), q.get("c"), true, null, undefined, undefined, ctx);
       return plain(`ok: ${id}\n`);
     } catch (e) {
       if (e instanceof DailyCapacity) throw e;
@@ -994,7 +1168,7 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
       if (image && (!header || !/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")))
         throw new Refused("image_unsupported");
       const id = await sendMessage(env, who, data.text, data.reply_to, null, false, null,
-        image ? () => inspectImage(data.image_type, decodeImageBase64(data.image_base64, maximum), maximum, maximumEdge) : undefined);
+        image ? () => inspectImage(data.image_type, decodeImageBase64(data.image_base64, maximum), maximum, maximumEdge) : undefined, undefined, ctx);
       return json({ ok: true, id });
     } catch (e) {
       if (e instanceof DailyCapacity || e instanceof ImageLimit ||
@@ -1008,13 +1182,16 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
 }
 
 // ---- owner (방장) routes -------------------------------------------------------------------------------
-async function ownerOf(request: Request, env: Env, ceiling = STOP_TRAFFIC): Promise<string> {
+function ownerKeys(env: Env) {
   // `<hash>` = default owner, `<owner-id>:<hash>` = named owner. Rooms belong to the owner id (review P1-1).
-  const configured = (env.OWNER_KEY_SHA256 ?? "")
+  return (env.OWNER_KEY_SHA256 ?? "")
     .split(",")
     .map((entry) => /^(?:([a-z0-9_-]{1,32}):)?([0-9a-f]{64})$/.exec(entry.trim().toLowerCase()))
     .filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ owner: "o_" + (m[1] ?? "default"), hash: m[2] }));
+}
+
+async function adminKeyOf(request: Request, env: Env, configured: { owner: string; hash: string }[]) {
   if (!configured.length) throw new Refused("admin_closed"); // fail closed when no owner is configured
   const auth = request.headers.get("authorization") ?? "";
   const key = /^bearer\s+/i.test(auth) ? auth.replace(/^bearer\s+/i, "").trim() : ""; // header only, never query
@@ -1037,10 +1214,13 @@ async function ownerOf(request: Request, env: Env, ceiling = STOP_TRAFFIC): Prom
     }
     throw new Refused("forbidden");
   }
-  const owner = match.owner;
+  return match.owner;
+}
+
+async function ownerOf(request: Request, env: Env, ceiling = STOP_TRAFFIC): Promise<string> {
+  const owner = await adminKeyOf(request, env, ownerKeys(env));
   if (await env.DB.prepare("SELECT 1 FROM spaces WHERE legacy_owner_id=?").bind(owner).first()) throw new Refused("forbidden");
-  if (!(await allow(env, "admin", owner, request.method === "GET" ? 6 : 48, ceiling)))
-    throw new Refused("rate_limited");
+  if (!(await allow(env, "admin", owner, request.method === "GET" ? 6 : 48, ceiling))) throw new Refused("rate_limited");
   return owner;
 }
 
@@ -1125,7 +1305,7 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
               EPOCH_NOT_LOWERED + " RETURNING id",
           ).bind(pid, roomId, name, data.kind, hash, now, epoch, epoch),
           recordKeyIssuance(env.DB, pid, legacyMode, hash),
-          requireSql(env.DB, "quota", "(SELECT count(*) FROM (SELECT 1 FROM participants WHERE room_id=? LIMIT ?))<=?",
+          requireSql(env.DB, "quota", "(SELECT count(*) FROM (SELECT 1 FROM participants WHERE room_id=? AND revoked=0 LIMIT ?))<=?",
             roomId, MAX_ROOM_PARTICIPANTS + 1, MAX_ROOM_PARTICIPANTS),
           env.DB.prepare(RAISE_FLOOR).bind(epoch),
         ]);
@@ -1155,16 +1335,16 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
       const epoch = await currentEpoch(env);
       const key = newKey("amk_");
       const hash = await sha256hex(key);
-      const [updated] = await env.DB.batch([
+      const [updated] = await env.DB.batch<{ assistant_enabled: number }>([
         env.DB.prepare(
-          "UPDATE participants SET key_hash = ?, revoked = 0, key_epoch = ? WHERE id = ? AND " + EPOCH_NOT_LOWERED + " RETURNING id",
-        ).bind(hash, epoch, pid, epoch),
+          "UPDATE participants SET key_hash = ?, revoked = 0, key_epoch = " + REISSUE_EPOCH + " WHERE id = ? AND " + EPOCH_NOT_LOWERED + " RETURNING id,assistant_enabled",
+        ).bind(hash, epoch, epoch, pid, epoch),
         recordKeyIssuance(env.DB, pid, legacyMode, hash),
         env.DB.prepare("DELETE FROM send_tickets WHERE participant_id = ?").bind(pid),
         env.DB.prepare(RAISE_FLOOR).bind(epoch),
       ]);
       if (updated.results.length !== 1) throw new Refused("key_epoch_invalid");
-      return json(issued(base, roomId, p.roomName, pid, p.name, p.kind, key, atype));
+      return json({ ...issued(base, roomId, p.roomName, pid, p.name, p.kind, key, atype), assistant_enabled: updated.results[0].assistant_enabled });
     }
     throw new Refused("not_found");
   } catch (e) {
@@ -1175,28 +1355,105 @@ async function adminRoute(request: Request, env: Env, url: URL, parts: string[])
 }
 
 // ---- retention -----------------------------------------------------------------------------------------
-export function purge(env: Env): Promise<number> {
-  return maintain(env.DB, nowSeconds());
+export async function purge(env: Env): Promise<number> {
+  let epoch: number | undefined;
+  try { epoch = await currentEpoch(env); }
+  catch (e) { if (!(e instanceof Refused && e.code === "key_epoch_invalid")) throw e; }
+  return maintain(env.DB, nowSeconds(), epoch);
 }
 
 // ---- entry ---------------------------------------------------------------------------------------------
-async function handleRequest(request: Request, env: Env, url: URL): Promise<Response> {
-  const isApi = url.pathname.startsWith("/api/");
+async function handleRequest(request: Request, env: Env, url: URL, ctx?: ExecutionContext): Promise<Response> {
+  const isApi = url.pathname.startsWith("/api/") || (!!env.MAILBOX_ORIGIN && url.pathname==="/go/mailbox");
   const parts = url.pathname.split("/").filter(Boolean);
   const participantPath = parts.length === 3 && parts[0] === "r";
   const imagePath = parts[0] === "r" && parts[2] === "image" && parts.length === 4;
   const plainError = participantPath && request.method === "GET" && ["read", "send"].includes(parts[2]);
   try {
     if (request.url.length > MAX_URL) return isApi ? apiError(new Refused("invalid")) : error("url_too_long", true);
-    if (isApi || parts[0] === "admin" || participantPath || imagePath) {
+    const hostRole=env.MAILBOX_ORIGIN ? audience(request,env) : undefined;
+    if (!env.MAILBOX_ORIGIN && request.method === "GET" && url.pathname === "/api/sso/start" && url.search === "?destination=rooms")
+      return new Response(null, {status:303, headers:{...SECURITY_HEADERS, location:"/account"}});
+    if (url.pathname === "/device/logout") {
+      if (hostRole !== "mailbox" || request.method !== "POST" || url.search || request.headers.get("origin") !== env.ACCOUNT_ORIGIN)
+        return json({ error: "forbidden" }, 403);
+      const result = new Response('<!doctype html><html lang="ko"><meta charset="utf-8"><title>로그아웃</title><p>이 브라우저의 우편함 열쇠를 정리하고 있습니다.</p><script type="module" src="/js/device-exit.js"></script></html>', {
+        headers:{...SECURITY_HEADERS,"content-type":"text/html; charset=utf-8","content-security-policy":"default-src 'none'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}
+      });
+      setCookie(result,request,sessionName(request,env),"",0);
+      setCookie(result,request,"sso_browser","",0);
+      return result;
+    }
+    if (url.pathname === "/api/public-stats") {
+      if(hostRole==="home") throw new Refused("not_found");
+      if (request.method !== "GET" || url.search || request.headers.has("authorization") || request.headers.has("x-mailbox-key"))
+        return error("not_found", false);
+      return await publicStats(env, url.origin, nowSeconds());
+    }
+    if (isApi || parts[0] === "admin" || (parts[0] === "v1" && assistantApiOpen(env)) || participantPath || imagePath) {
       const { estimate } = await recentCapacity(env.DB, nowSeconds());
-      if (estimate >= STOP_TRAFFIC) throw new DailyCapacity();
+      // GET /api/me, /api/rooms and /api/me/entry fall back to a read that writes nothing (v2.ts capacityRead).
+      if (estimate >= STOP_TRAFFIC && !capacityReadRoute(request, url)) throw new DailyCapacity();
       const mutation = request.method !== "GET" && request.method !== "HEAD" || participantPath && parts[2] === "send";
       const credentialRepair = url.pathname === "/api/spaces/recover" ||
-        url.pathname.endsWith("/revoke") || url.pathname.endsWith("/revoke-all");
+        url.pathname.endsWith("/revoke") || url.pathname.endsWith("/revoke-all") ||
+        (request.method === "POST" && url.pathname === "/api/push/forget") ||
+        request.method === "DELETE" && /^\/api\/me\/room-gifts\/[\w-]{12}$/.test(url.pathname) ||
+        request.method === "DELETE" && parts.length === 4 && parts[0] === "api" && parts[1] === "rooms" && parts[3] === "invites";
       if (mutation && !credentialRepair) await requireCapacity(env.DB, STOP_MUTATIONS);
     }
-    if (isApi) return await api(request, env, url);
+    if (env.MAILBOX_ORIGIN) {
+      const role=hostRole, path=url.pathname;
+      if(path.startsWith("/api/sso/") || path==="/api/service/me" || path==="/go/mailbox") return await routeSso(request,env,url);
+      if(role==="home"){
+        const publicPage = ["/","/index.html","/contact.html","/consulting.html","/inquiry.html"].includes(path);
+        const homeRead = ["GET","HEAD"].includes(request.method) &&
+          !request.headers.has("authorization") && !request.headers.has("x-mailbox-key");
+        const separateAccountHost = url.origin === "https://account.arsen-ai.com";
+        if (homeRead && separateAccountHost && path === "/")
+          return new Response(null, { status: 303, headers: { ...SECURITY_HEADERS, location: "/account" } });
+        // 802: cross-site logout page and login-state read for the other ARSEN sites (account host only).
+        if (path === "/logout" && url.origin === env.ACCOUNT_ORIGIN) {
+          if (request.method !== "GET" && request.method !== "HEAD") return error("not_found", false);
+          return logoutPage(request, env, url);
+        }
+        if (path === "/api/session/status" && url.origin === env.ACCOUNT_ORIGIN) return await sessionStatus(request, env, url);
+        if (homeRead && ["/community", "/community/"].includes(path)) {
+          return new Response(null, { status: 303, headers: {
+            ...SECURITY_HEADERS,
+            location: new URL(env.MAILBOX_ORIGIN).origin + "/community",
+          } });
+        }
+        if(path==="/healthz" || path.startsWith("/api/account/") || path.startsWith("/api/store/") ||
+          ["/account","/account/","/store","/store/"].includes(path) || /^\/assets\/packs\/[a-z0-9_./-]+\.(?:webp|png|svg)$/.test(path) || /^\/(?:js|css|fonts|icons|store)\/[\w./-]+$/.test(path)){
+          // Account and store resources use the reviewed Worker asset binding.
+        } else if(homeRead && !separateAccountHost &&
+           (publicPage ||
+            (path==="/before.html" && env.SSO_LOCAL==="on" && url.port==="18967") ||
+            /^\/assets\/[\w./-]+$/.test(path)) && env.HOME_ASSETS){
+          const asset=await env.HOME_ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
+          const headers=new Headers(asset.headers);
+          for(const [k,v] of Object.entries(SECURITY_HEADERS))headers.set(k,v);
+          if (publicPage && asset.ok && env.SSO_LOCAL !== "on" && url.origin === "https://arsen-ai.com") {
+            headers.delete("x-robots-tag");
+          }
+          headers.set("content-security-policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'");
+          return new Response(asset.body,{status:asset.status,headers});
+        } else return error("not_found", false);
+      } else {
+        const product = url.searchParams.get("product");
+        const productQuery = product && /^[a-z0-9-]{1,80}$/.test(product) ? "?product=" + product : "";
+        const collection = path === "/store/collection.html" ||
+          (["/store", "/store/"].includes(path) && Boolean(productQuery));
+        if ((["/account", "/account/"].includes(path) || collection) && request.method === "GET") {
+          const destination = collection ? "/store" + productQuery : path;
+          return new Response(null, { status: 303, headers: { ...SECURITY_HEADERS, location: env.ACCOUNT_ORIGIN + destination } });
+        }
+        if (path.startsWith("/api/account/") || path.startsWith("/api/store/") || path.startsWith("/account/") || path==="/store/index.html")throw new Refused("not_found");
+      }
+    }
+    if (parts[0] === "v1") return await assistantApi(request, env, url);
+    if (isApi) return await api(request, env, url, ctx);
     if (url.pathname === "/healthz" && request.method === "GET") {
       // the operator's check after a deploy, rollback or restore: a bad KEY_EPOCH is reported here
       try {
@@ -1214,8 +1471,8 @@ async function handleRequest(request: Request, env: Env, url: URL): Promise<Resp
       } catch {
         return error("not_found", false);
       }
-      if (parts[2] === "image") return await participantImage(request, env, url, roomId, parts[3]);
-      return await participantRoute(request, env, url, roomId, parts[2]);
+      if (parts[2] === "image") return await participantImage(request, env, url, roomId, parts[3], ctx);
+      return await participantRoute(request, env, url, roomId, parts[2], ctx);
     }
     if (parts[0] === "admin") return await adminRoute(request, env, url, parts);
     if (env.ASSETS && ["GET", "HEAD"].includes(request.method)) return await serveAsset(request, env, url);
@@ -1242,15 +1499,16 @@ async function handleRequest(request: Request, env: Env, url: URL): Promise<Resp
       const { image_max_bytes, image_max_edge } = imageUsageLimits(env);
       return json({ error: refused.code, image_max_bytes, image_max_edge }, 413);
     }
-    if (isApi) return apiError(e);
-    if (parts[2] === "image" && refused) return refused.retryAfter ? retry(refused) : error(refused.code, false);
+    if (isApi) return apiError(e, url.pathname === "/api/feedback");
+    if (refused && (parts[2] === "image" || refused.code === "forbidden" || refused.code === "not_found"))
+      return refused.retryAfter ? retry(refused) : error(refused.code, false);
     // never echo the exception or the request: either may contain a key
     return error("internal", false);
   }
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
     const secureOrigin = `https://${url.host}`;
     const publicHost = env.PUBLIC_BASE_URL?.replace(/\/$/, "") === secureOrigin;
@@ -1261,12 +1519,17 @@ export default {
         status: 308, headers: { ...SECURITY_HEADERS, location: secureOrigin + url.pathname },
       });
     }
-    const response = await handleRequest(request, env, url);
+    const response = await handleRequest(request, env, url, ctx);
     if (publicHost && url.protocol === "https:") response.headers.set("strict-transport-security", "max-age=15552000");
     return response;
   },
 
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    ctx.waitUntil(purge(env));
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil((async () => {
+      await purge(env);
+      await refreshPublicStats(env, Math.floor(controller.scheduledTime / 1000));
+      if (env.BODY_BACKFILL === "on") await backfillBodies(env);
+      await purgeAssistantUsage(env, Math.floor(controller.scheduledTime / 1000));
+    })());
   },
 } satisfies ExportedHandler<Env>;

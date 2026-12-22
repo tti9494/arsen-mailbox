@@ -1,10 +1,12 @@
-// 대화 설정 모달 · 5스킨 · 글자크기/줄간격/컴팩트 · 전송키(한글 IME 보호) · 비서 답변 알림 · 방장 닉네임 · 내보내기
+import { pushSettings } from "./push-device.js";
+// 대화 설정 모달 · 스킨 · 글자크기/줄간격/컴팩트 · 전송키(한글 IME 보호) · 비서 답변 알림 · 방장 닉네임 · 내보내기
 // - 엄격 CSP(default-src 'self') 준수: 동적 HTML 문자열 주입 0건, 인라인 스타일 속성·직접 스타일 조작 0건
 // - 비민감 표시·입력·알림 설정만 localStorage('arsen.mailbox.v2.chat_prefs')에 보관 (열쇠·토큰 저장 금지)
 // - 브라우저 알림 권한(Notification.requestPermission)은 오직 사용자가 토글을 켤 때만 요청
 
+import { roomAlertMode, setRoomAlertMode } from "./room-notifications.js";
 import { errorMessage, validateNameInput } from "./constants.js?v=2.3.0";
-import { appendNodes, buildAvatar, el, icon } from "./dom.js?v=2.3.0";
+import { appendNodes, buildAvatar, el, icon, installModalFocusTrap } from "./dom.js?v=2.3.0";
 import { applyTheme, getThemeMode, onThemeChange } from "./theme.js?v=2.3.0";
 
 const CHAT_PREFS_STORAGE_KEY = "arsen.mailbox.v2.chat_prefs";
@@ -36,6 +38,11 @@ export const CHAT_SKINS = Object.freeze([
     label: "포레스트 민트",
     desc: "눈의 피로를 줄이는 세이지 그린 톤",
   },
+  {
+    id: "lilac",
+    label: "라일락 잉크",
+    desc: "연보라 바탕과 짙은 보라색 말풍선",
+  },
 ]);
 
 const VALID_SKIN_IDS = new Set(CHAT_SKINS.map((s) => s.id));
@@ -43,6 +50,7 @@ const LEGACY_SKINS = new Map([["kakao", "sunlit"], ["imessage", "sky"]]);
 const VALID_FONT_SIZES = new Set([13, 15, 17, 19]);
 const VALID_LINE_HEIGHTS = new Set(["snug", "normal", "relaxed"]);
 const VALID_SEND_KEYS = new Set(["enter", "ctrl_enter"]);
+const ACCENTS = [["teal", "청록"], ["blue", "푸른색"], ["plum", "자주색"]];
 const EXPORT_FORMATS = Object.freeze([
   { id: "md", label: "MD", sub: "마크다운" },
   { id: "csv", label: "CSV", sub: "표 데이터" },
@@ -52,6 +60,7 @@ const EXPORT_FORMATS = Object.freeze([
 
 const DEFAULT_CHAT_PREFS = Object.freeze({
   skin: "arsen",
+  accent: "teal",
   fontSize: 15,
   lineHeight: "normal",
   compact: false,
@@ -72,6 +81,7 @@ function normalizePrefs(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   const requestedSkin = LEGACY_SKINS.get(src.skin) ?? src.skin;
   const skin = VALID_SKIN_IDS.has(requestedSkin) ? requestedSkin : DEFAULT_CHAT_PREFS.skin;
+  const accent = ACCENTS.some(([id]) => id === src.accent) ? src.accent : DEFAULT_CHAT_PREFS.accent;
   const parsedFont = Number(src.fontSize);
   const fontSize = VALID_FONT_SIZES.has(parsedFont) ? parsedFont : DEFAULT_CHAT_PREFS.fontSize;
   const lineHeight = VALID_LINE_HEIGHTS.has(src.lineHeight)
@@ -87,6 +97,7 @@ function normalizePrefs(raw) {
 
   return {
     skin,
+    accent,
     fontSize,
     lineHeight,
     compact,
@@ -128,8 +139,8 @@ export function getChatPreferences() {
 
 function shortcutHintTextFor(sendKey) {
   return sendKey === "ctrl_enter"
-    ? "Ctrl+Enter(⌘+Enter) 전송 · Enter 줄바꿈"
-    : "Enter 전송 · Shift+Enter 줄바꿈";
+    ? "Ctrl+Enter(⌘+Enter) 보내기 · Enter 줄바꿈 (모바일은 보내기 버튼)"
+    : "Enter 보내기 · Shift+Enter 줄바꿈 (모바일은 보내기 버튼)";
 }
 
 function syncComposerHintInDom(sendKey) {
@@ -161,7 +172,7 @@ function ensureInitialThemeSync() {
   if (document.documentElement.hasAttribute("data-theme")) return;
   try {
     const storedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (storedTheme === "light" || storedTheme === "dark") {
+    if (storedTheme === "light" || storedTheme === "dark" || storedTheme === "paper") {
       applyTheme(storedTheme, false);
     }
   } catch {
@@ -178,6 +189,7 @@ export function applyChatPreferences() {
   if (typeof document !== "undefined" && document.documentElement) {
     const root = document.documentElement;
     root.dataset.chatSkin = prefs.skin;
+    root.dataset.chatAccent = prefs.accent;
     root.dataset.chatFont = String(prefs.fontSize);
     root.dataset.chatLeading = prefs.lineHeight;
     root.dataset.chatDensity = prefs.compact ? "compact" : "comfortable";
@@ -280,13 +292,7 @@ async function requestBrowserNotificationPermission() {
     return "unsupported";
   }
   try {
-    const maybePromise = window.Notification.requestPermission();
-    if (maybePromise && typeof maybePromise.then === "function") {
-      return await maybePromise;
-    }
-    return await new Promise((resolve) => {
-      window.Notification.requestPermission((res) => resolve(res));
-    });
+    return await window.Notification.requestPermission();
   } catch {
     return getNotificationSupportState();
   }
@@ -325,28 +331,7 @@ export function notifyAssistantReply(roomId, messageId) {
     chimePlayed = playSoftChime();
   }
 
-  let browserShown = false;
-  if (prefs.browserNotify && getNotificationSupportState() === "granted") {
-    try {
-      const notice = new window.Notification("ARSEN 우편함 · 새 비서 답변", {
-        body: "열어 둔 대화방에 AI 비서의 새 답변이 도착했습니다.",
-        tag: `arsen-mailbox-reply-${String(roomId)}`,
-        silent: true,
-      });
-      notice.onclick = () => {
-        try {
-          window.focus();
-          notice.close();
-        } catch {
-          /* ignore */
-        }
-      };
-      browserShown = true;
-    } catch {
-      browserShown = false;
-    }
-  }
-
+  const browserShown = false; // Room alerts handle OS delivery across tabs.
   return {
     notified: chimePlayed || browserShown,
     chimePlayed,
@@ -356,6 +341,7 @@ export function notifyAssistantReply(roomId, messageId) {
 
 function describeBrightnessLabel(mode) {
   if (mode === "light") return "라이트";
+  if (mode === "paper") return "밝은 종이";
   if (mode === "dark") return "다크";
   return "시스템";
 }
@@ -364,38 +350,6 @@ function describeLeadingLabel(leading) {
   if (leading === "snug") return "조밀";
   if (leading === "relaxed") return "여유";
   return "기본";
-}
-
-function installModalFocusTrap(panel) {
-  if (!panel || typeof document === "undefined") return () => {};
-  const selector = [
-    "button:not([disabled]):not([hidden])",
-    "input:not([disabled]):not([hidden])",
-    "select:not([disabled]):not([hidden])",
-    "textarea:not([disabled]):not([hidden])",
-    "a[href]:not([hidden])",
-    '[tabindex]:not([tabindex="-1"]):not([hidden])',
-  ].join(", ");
-
-  const onKeyDown = (e) => {
-    if (e.key !== "Tab") return;
-    const focusables = [...panel.querySelectorAll(selector)].filter(
-      (node) => node.offsetParent !== null || node === document.activeElement,
-    );
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (e.shiftKey && document.activeElement === first) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && document.activeElement === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
-
-  panel.addEventListener("keydown", onKeyDown);
-  return () => panel.removeEventListener("keydown", onKeyDown);
 }
 
 /**
@@ -411,7 +365,8 @@ export function openChatSettings(
     onRename = null,
     onExport = null,
     onOpenSpaceSettings = null,
-    roomName = "",
+    onRestartGuide = null,
+    roomName = "", roomId = "", noticeMe = "", pushRequest = null,
   } = {},
 ) {
   if (!sheets || typeof sheets.openSheet !== "function") return;
@@ -522,7 +477,7 @@ export function openChatSettings(
         ),
       );
 
-      // 2) 5종 스킨 선택 카드
+      // 2) 스킨 선택 카드
       const skinCards = new Map();
       const skinGrid = el("div", {
         className: "chat-skin-grid",
@@ -562,10 +517,19 @@ export function openChatSettings(
       }
 
       // 3) 화면 밝기 (스킨과 독립 · theme.js 양방향 동기화)
+      const accentButtons = new Map(ACCENTS.map(([id, label]) => [id, el("button", {
+        type: "button", className: "seg-btn accent-option", dataset: { accent: id },
+        onClick: () => {
+          prefs = writeStoredPrefs({ ...prefs, accent: id });
+          applyChatPreferences();
+          syncAllControls();
+        },
+      }, label)]));
       const themeButtons = new Map();
       const themeOptions = [
         { id: "system", label: "시스템", sub: "기기 설정 따름" },
         { id: "light", label: "라이트", sub: "밝은 화면" },
+        { id: "paper", label: "밝은 종이", sub: "종이색과 잉크색" },
         { id: "dark", label: "다크", sub: "어두운 화면" },
       ];
       const themeGrid = el("div", {
@@ -746,89 +710,32 @@ export function openChatSettings(
         "차임 미리 듣기",
       );
 
-      const initialPerm = getNotificationSupportState();
-      const effectiveBrowserNotify = prefs.browserNotify && initialPerm === "granted";
-      if (prefs.browserNotify && initialPerm !== "granted") {
-        prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
+      const notifyMode=el("select",{"aria-label":"이 방의 PC 알림"},...[
+        ["off","끄기"],["all","전체 새 글"],["mentions","나를 멘션한 글만"]
+      ].map(([value,text])=>el("option",{value,text})));
+      const enable=el("button",{id:"chat-pref-browser-notify",type:"button",className:"btn",text:"알림 켜기"});
+      const currentMode=()=>roomAlertMode(roomId,noticeMe);
+      function refreshPermissionMessage(message){
+        const permission=getNotificationSupportState();
+        notifyMode.value=currentMode();enable.disabled=!noticeMe || !navigator.locks || permission==="unsupported" || permission==="denied";
+        notifyMode.disabled=!noticeMe || permission!=="granted" || !navigator.locks;
+        enable.hidden=enable.disabled || (permission==="granted" && currentMode()!=="off");
+        notifyStatus.textContent=message || (permission==="denied"?"브라우저에서 알림 권한을 거절했습니다.":
+          enable.disabled?"이 브라우저에서는 PC 알림을 이용할 수 없습니다.":
+          "이 방의 탭을 열어 두면 방 이름과 발신자를 알립니다.");
       }
-
-      const browserNotifyToggle = el("input", {
-        id: "chat-pref-browser-notify",
-        type: "checkbox",
-        checked: effectiveBrowserNotify,
-        disabled: initialPerm === "unsupported",
-      });
-
-      function refreshPermissionMessage(customMessage = "") {
-        const perm = getNotificationSupportState();
-        browserNotifyToggle.disabled = perm === "unsupported";
-        if (customMessage) {
-          notifyStatus.textContent = customMessage;
-          return;
-        }
-        if (perm === "unsupported") {
-          notifyStatus.textContent =
-            "현재 브라우저는 웹 시스템 알림을 지원하지 않습니다. 차임 소리는 그대로 사용할 수 있습니다.";
-        } else if (perm === "denied") {
-          notifyStatus.textContent =
-            "브라우저 알림 권한이 거부되어 있습니다. 주소창의 사이트 권한 설정에서 알림을 '허용'으로 바꾼 뒤 다시 켜 주세요.";
-        } else if (prefs.browserNotify && perm === "granted") {
-          notifyStatus.textContent =
-            "브라우저 알림이 켜져 있습니다. 비서 답변 도착 시 열쇠·본문 노출 없이 알려 드립니다.";
-        } else {
-          notifyStatus.textContent =
-            "브라우저 알림은 토글을 켤 때만 권한을 요청하며, 처음 열었을 때는 자동으로 묻지 않습니다.";
-        }
+      function saveMode(value){
+        try { setRoomAlertMode(roomId,noticeMe,value);refreshPermissionMessage(); }
+        catch {refreshPermissionMessage("이 브라우저에 알림 설정을 저장할 수 없습니다.");}
       }
-
-      browserNotifyToggle.addEventListener("change", async () => {
-        if (!browserNotifyToggle.checked) {
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
-          refreshPermissionMessage("브라우저 알림을 껐습니다.");
-          return;
-        }
-
-        const currentPerm = getNotificationSupportState();
-        if (currentPerm === "unsupported") {
-          browserNotifyToggle.checked = false;
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
-          refreshPermissionMessage();
-          return;
-        }
-
-        if (currentPerm === "denied") {
-          browserNotifyToggle.checked = false;
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
-          refreshPermissionMessage();
-          return;
-        }
-
-        browserNotifyToggle.disabled = true;
-        const resultPerm =
-          currentPerm === "granted"
-            ? "granted"
-            : await requestBrowserNotificationPermission();
-        browserNotifyToggle.disabled = getNotificationSupportState() === "unsupported";
-
-        if (resultPerm === "granted") {
-          browserNotifyToggle.checked = true;
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: true });
-          refreshPermissionMessage(
-            "브라우저 알림이 켜졌습니다. 새 비서 답변이 오면 안전하게 알려 드립니다.",
-          );
-        } else if (resultPerm === "denied") {
-          browserNotifyToggle.checked = false;
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
-          refreshPermissionMessage(
-            "알림 권한이 거부되어 브라우저 알림을 켜지 않았습니다. 차임 소리는 계속 사용할 수 있습니다.",
-          );
-        } else {
-          browserNotifyToggle.checked = false;
-          prefs = writeStoredPrefs({ ...prefs, browserNotify: false });
-          refreshPermissionMessage("알림 권한 요청이 완료되지 않아 브라우저 알림을 켜지 않았습니다.");
-        }
-      });
-
+      notifyMode.onchange=()=>saveMode(notifyMode.value);
+      enable.onclick=async()=>{
+        enable.disabled=true;
+        const permission=getNotificationSupportState()==="granted"?"granted":await requestBrowserNotificationPermission();
+        if(!enable.isConnected)return;
+        if(permission==="granted")saveMode("all");
+        else refreshPermissionMessage(permission==="denied"?"브라우저에서 알림 권한을 거절했습니다.":"알림 권한을 허용하면 켤 수 있습니다.");
+      };
       refreshPermissionMessage();
 
       // 7) 방장 닉네임 관리
@@ -895,6 +802,12 @@ export function openChatSettings(
             },
           ),
           el("div", { className: "chat-rename-row" }, renameInput, renameBtn),
+          el("span", {
+            className: "field-hint",
+            text: canManageOwnerName
+              ? "이 방의 대화와 참가자 목록에 표시되는 이름입니다 (32자 이내)."
+              : "닉네임을 바꿀 방을 먼저 열어 주세요.",
+          }),
           renameStatus,
         );
 
@@ -952,6 +865,10 @@ export function openChatSettings(
             { className: "chat-settings-section-head" },
             el("h3", { className: "chat-settings-section-title", text: "대화 내보내기" }),
           ),
+          el("p", {
+            className: "field-hint",
+            text: "이 방에서 볼 수 있는 대화를 파일로 내려받습니다. 내려받은 파일이나 AI 회사에 전달된 사본은 우편함에서 글을 지운 뒤에도 남을 수 있습니다.",
+          }),
           exportGrid,
           exportStatus,
         );
@@ -966,7 +883,7 @@ export function openChatSettings(
           el(
             "div",
             { className: "chat-settings-section-head" },
-            el("h3", { className: "chat-settings-section-title", text: "공간 열쇠 · 복구 코드 · 한도 관리" }),
+            el("h3", { className: "chat-settings-section-title", text: "공간 열쇠 · 보관 기간 · 공간 삭제" }),
           ),
           el(
             "button",
@@ -981,6 +898,10 @@ export function openChatSettings(
             icon("shield", "icon-sm"),
             "공간 열쇠·복구 설정 화면으로 이동",
           ),
+          onRestartGuide ? el("button", { type: "button", className: "btn", onClick: () => {
+            closeSheet();
+            onRestartGuide();
+          } }, "처음 사용 안내 다시 보기") : null,
         );
       }
 
@@ -999,7 +920,7 @@ export function openChatSettings(
             applyChatPreferences();
             compactToggle.checked = prefs.compact;
             chimeToggle.checked = prefs.chime;
-            browserNotifyToggle.checked = false;
+            saveMode("off");
             refreshPermissionMessage("대화 표시·알림 설정을 기본값으로 되돌렸습니다.");
             syncAllControls();
           },
@@ -1035,6 +956,9 @@ export function openChatSettings(
         for (const [id, btn] of themeButtons) {
           btn.setAttribute("aria-pressed", String(id === themeMode));
         }
+        for (const [id, btn] of accentButtons) {
+          btn.setAttribute("aria-pressed", String(id === prefs.accent));
+        }
         for (const [size, btn] of fontButtons) {
           btn.setAttribute("aria-pressed", String(size === prefs.fontSize));
         }
@@ -1048,9 +972,16 @@ export function openChatSettings(
 
       syncAllControls();
 
+      const devicePanel=pushSettings(el,roomId,noticeMe,canJumpSpaceSettings,pushRequest);
+      const jumpToPush=roomId && noticeMe ? el("button",{
+        type:"button",className:"btn mobile-only",text:"이 방의 푸시 알림 설정",
+        onClick:()=>{devicePanel.scrollIntoView({block:"center"});devicePanel.focus({preventScroll:true});},
+      }):null;
+      devicePanel.tabIndex=-1;
       const rootContainer = el(
         "div",
         { className: "chat-settings-root" },
+        jumpToPush,
         previewBox,
         el(
           "section",
@@ -1058,8 +989,12 @@ export function openChatSettings(
           el(
             "div",
             { className: "chat-settings-section-head" },
-            el("h3", { className: "chat-settings-section-title", text: "대화창 스킨 (5종)" }),
+            el("h3", { className: "chat-settings-section-title", text: `대화창 스킨 (${CHAT_SKINS.length}종)` }),
           ),
+          el("p", {
+            className: "field-hint",
+            text: "스킨과 아래 화면 밝기는 서로 독립적으로 조합되어 이 브라우저에 기억됩니다.",
+          }),
           skinGrid,
         ),
         el(
@@ -1071,6 +1006,7 @@ export function openChatSettings(
             el("h3", { className: "chat-settings-section-title", text: "화면 밝기" }),
           ),
           themeGrid,
+          el("div", { className: "seg-group", role: "group", "aria-label": "강조색" }, [...accentButtons.values()]),
         ),
         el(
           "section",
@@ -1100,6 +1036,10 @@ export function openChatSettings(
             el("h3", { className: "chat-settings-section-title", text: "메시지 전송 키" }),
           ),
           sendKeyGrid,
+          el("p", {
+            className: "field-hint",
+            text: "한글·일본어·중국어 입력기(IME) 조합 중에는 Enter를 눌러도 조합이 깨지거나 먼저 전송되지 않습니다.",
+          }),
         ),
         el(
           "section",
@@ -1107,7 +1047,7 @@ export function openChatSettings(
           el(
             "div",
             { className: "chat-settings-section-head" },
-            el("h3", { className: "chat-settings-section-title", text: "새 비서 답변 알림" }),
+            el("h3", { className: "chat-settings-section-title", text: "방 알림" }),
             testChimeBtn,
           ),
           el(
@@ -1116,16 +1056,15 @@ export function openChatSettings(
             chimeToggle,
             el("span", { text: "비서 답변 도착 시 부드러운 차임 소리 울리기" }),
           ),
-          el(
-            "label",
-            { className: "check-row" },
-            browserNotifyToggle,
-            el("span", { text: "브라우저 알림" }),
-          ),
+          el("label", {className:"check-row"}, el("span",{text:"이 방의 PC 알림"}), notifyMode),
+          enable,
           notifyStatus,
         ),
+        devicePanel,
         ownerRenameSection,
         exportSection,
+        canJumpSpaceSettings ? el("p", { className: "field-hint",
+          text: "이 화면은 대화 스킨·글자 크기를 다룹니다. 공간 열쇠·한도·삭제는 아래 ‘공간 열쇠·복구 설정 화면으로 이동’에서 바꿉니다." }) : null,
         spaceKeyBridgeSection,
         el("div", { className: "chat-settings-footer" }, resetPrefsBtn, doneBtn),
       );

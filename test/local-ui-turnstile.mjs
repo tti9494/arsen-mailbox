@@ -20,7 +20,8 @@ await page.waitForFunction(
   undefined, { timeout: 15000 },
 );
 await page.click(button("첫 화면"));
-await page.click(button("이미 있어요 (열쇠·복구)"));
+await page.click(button("공간 열쇠로 열기"));
+await page.click(button("복구 코드 사용")); // 760
 await page.fill("#recover-code-input", "amr_" + "a".repeat(32));
 await page.waitForFunction(
   () => document.querySelector('#recover-code-input').closest("form").querySelector('[type="submit"]').disabled === false,

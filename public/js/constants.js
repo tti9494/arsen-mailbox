@@ -50,7 +50,7 @@ export const SENSITIVE_PATTERN = new RegExp(
     String.raw`\bgh[pousr]_[A-Za-z0-9]{20,}\b`,
     String.raw`\bxox[abprs]-[A-Za-z0-9-]{10,}\b`,
     String.raw`\bAIza[0-9A-Za-z_-]{30,}\b`,
-    String.raw`\bam[ksotr]_[A-Za-z0-9_-]{8,}`,
+    String.raw`\bam[ksotrg]_[A-Za-z0-9_-]{8,}`,
   ].join("|"),
   "iu",
 );
@@ -58,7 +58,11 @@ export const SENSITIVE_PATTERN = new RegExp(
 export const CONTROL_PATTERN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 export const NAME_PATTERN = /^[\p{L}\p{N} _.-]+$/u;
 
+export const SCHEDULE_HONESTY_NOTE =
+  "설정한 확인 주기는 안내·예정 계산용 기준이며 외부 비서 앱의 자동 스케줄 실행을 보장하지 않습니다. '최근 확인'은 비서 열쇠로 읽기 요청이 실제 성공한 시각만 기록합니다.";
 
+export const READ_COOLDOWN_NOTE =
+  "첫 연결의 첫 빈 확인 뒤 다음 한 번은 바로 다시 읽을 수 있고, 사람이 직접 쓴 새 글도 즉시 읽힙니다. 이후 빈 확인 반복은 30초 간격이 적용됩니다.";
 
 export const PARTICIPANT_KINDS = [
   {
@@ -66,7 +70,7 @@ export const PARTICIPANT_KINDS = [
     kind: "assistant",
     ai_type: "claude",
     label: "클로드",
-    avatarSrc: "/assets/assistants/claude.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/claude.webp",
     iconName: null,
     usageHint: "확인할 때마다 연결한 클로드 계정의 사용량에서 차감됩니다. 선택한 시간은 확인 안내에 사용됩니다.",
   },
@@ -77,7 +81,6 @@ export const PARTICIPANT_KINDS = [
     label: "챗GPT",
     avatarSrc: "/assets/assistants/chatgpt.webp",
     iconName: null,
-    usageHint: "부를 때 읽거나 'AI 답 옮기기'를 함께 쓸 수 있습니다. 사용량은 챗GPT 계정에서 차감됩니다.",
   },
   {
     id: "gemini",
@@ -86,14 +89,13 @@ export const PARTICIPANT_KINDS = [
     label: "제미나이",
     avatarSrc: "/assets/assistants/gemini.webp",
     iconName: null,
-    usageHint: "부를 때 읽거나 'AI 답 옮기기'를 함께 쓸 수 있습니다. 사용량은 제미나이 계정에서 차감됩니다.",
   },
   {
     id: "pickle",
     kind: "assistant",
     ai_type: "pickle",
     label: "피클",
-    avatarSrc: "/assets/assistants/pickle.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/pickle.webp",
     iconName: null,
     usageHint: "확인할 때 피클 계정 사용량이 차감됩니다.",
   },
@@ -102,16 +104,15 @@ export const PARTICIPANT_KINDS = [
     kind: "assistant",
     ai_type: "hark",
     label: "하크",
-    avatarSrc: "/assets/assistants/hark.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/hark.webp",
     iconName: null,
-    usageHint: "하크는 외부 방 자동 접속 대신 '⇄ 답 옮기기(직접 붙여넣기)' 전용입니다. 붙여넣은 답은 자동 확인 시각으로 기록되지 않습니다.",
   },
   {
     id: "vooy",
     kind: "assistant",
     ai_type: "vooy",
     label: "부이",
-    avatarSrc: "/assets/assistants/vooy.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/vooy.webp",
     iconName: null,
     usageHint: "부이 환경이 지원하는 연결 방식을 고르세요.",
   },
@@ -129,7 +130,7 @@ export const PARTICIPANT_KINDS = [
     kind: "assistant",
     ai_type: "keyring",
     label: "키링",
-    avatarSrc: "/assets/assistants/keyring.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/keyring.webp",
     iconName: null,
     usageHint: "키링 환경이 지원하는 연결 방식을 고르세요.",
   },
@@ -147,7 +148,7 @@ export const PARTICIPANT_KINDS = [
     kind: "assistant",
     ai_type: "instinct",
     label: "인스팅트",
-    avatarSrc: "/assets/assistants/instinct.webp",
+    avatarSrc: "/assets/assistants/sticker-3cd12cae/instinct.webp",
     iconName: null,
     usageHint: "인스팅트 환경이 지원하는 연결 방식을 고르세요.",
   },
@@ -167,7 +168,6 @@ export const PARTICIPANT_KINDS = [
     label: "기타",
     avatarSrc: null,
     iconName: "botOther",
-    usageHint: "연결한 AI 계정의 사용량이 차감됩니다. 주소를 못 여는 AI는 'AI 답 옮기기'를 쓰세요.",
   },
 ].map((kind) => ({ ...kind, manualRelayOnly: assistantDefault(kind.ai_type).delivery === "manual" }));
 
@@ -265,29 +265,36 @@ export function sortParticipantKindsByUsage({
 }
 
 export const ERROR_MESSAGES = {
-  unauthorized: "열쇠가 없거나 만료되었습니다. 저장한 열쇠 링크로 다시 열어 주세요.",
+  unauthorized: "열쇠가 없거나 만료되었습니다. 저장해 둔 공간 열쇠로 다시 열어 주세요.",
   forbidden: "이 열쇠로는 접근할 수 없거나 사람 확인에 실패했습니다.",
   rate_limited: "빈 확인 반복 제한(30초) 또는 요청 한도에 걸렸습니다. 잠시 뒤에 다시 시도해 주세요.",
   quota: "공간의 방, 참가자 또는 일일 글 상한에 도달했습니다.",
+  space_rooms_quota: "이 공간에서 만들 수 있는 방 수에 도달했습니다. 공간 설정에서 방 상한을 확인하세요.",
+  room_seats_quota: "이 방의 참가자 자리가 부족합니다. 불러올 비서 수를 줄이거나 다른 방 목적을 선택하세요.",
   space_operation_quota: "이 작업 한 건이 공간의 하루 처리 한도를 넘습니다. 참가자 폐기는 나눠서 진행하고, 큰 방 삭제는 운영자에게 문의해 주세요.",
   space_posts_quota: "이 공간의 하루 글 상한에 도달했습니다. 한국 시각 오전 9시 이후 다시 시도해 주세요.",
   space_day_quota: "이 공간의 오늘 사용량 한도에 도달했습니다. UTC 자정(한국 시각 오전 9시) 이후 다시 시도해 주세요.",
   service_day_quota: "오늘 우편함 사용량 한도에 도달했습니다. UTC 자정(한국 시각 오전 9시) 이후 다시 시도해 주세요.",
   not_found: "요청한 방이나 대상을 찾을 수 없습니다.",
   invalid: "입력 형식을 확인해 주세요. 민감 정보나 허용되지 않는 문자는 보낼 수 없습니다.",
+  duplicate: "같은 내용을 방금 보냈습니다.",
   question_ambiguous: "받을 비서를 구분할 수 없습니다. 방에 표시된 정확한 이름을 사용하세요.",
+  byok_disabled: "이 판본에서는 API 키 연결을 사용할 수 없습니다.",
+  assistant_chain_limit: "이 질문은 비서를 이어 부르는 한도에 도달했습니다.",
   policy_changed: "읽는 중 보관 정책이 바뀌었습니다. 다시 시도해 주세요.",
+  nickname_taken: "이미 등록된 공간 닉네임입니다. 다른 이름을 입력해 주세요.",
   name_taken: "이 방에서 이미 사용 중인 이름입니다.",
   signup_closed: "지금은 새 공간 가입이 일시 중지되어 있습니다. 잠시 뒤 다시 확인해 주세요.",
   key_epoch_invalid: "서버 열쇠 세대가 갱신되어 열쇠를 다시 발급받아야 합니다.",
   text_sensitive: "비밀번호·인증번호·열쇠처럼 보이는 내용은 보낼 수 없습니다.",
   image_invalid: "이미지 파일을 열 수 없습니다. 다른 파일로 다시 시도해 주세요.",
+  body_unavailable: "글을 안전하게 처리할 수 없습니다. 잠시 뒤 다시 시도해 주세요.",
   image_unsupported: "정지 PNG·JPEG·WebP 이미지만 올릴 수 있습니다.",
   image_too_large: "이 방에 올릴 수 있는 이미지 크기 한도를 넘었습니다.",
   image_dimensions: "이미지의 가로 또는 세로가 한도를 넘었습니다.",
   image_disabled: "이미지 올리기가 일시적으로 꺼져 있습니다.",
   image_site_storage: "우편함의 이미지 저장 한도에 도달했습니다.",
-  image_space_storage: "이 공간의 이미지 저장 한도에 도달했습니다.",
+  image_space_storage: "이 공간의 이미지 저장 한도에 도달했습니다. 방장이 이미지를 담은 글을 지우거나 보관 기간이 지난 글이 정리되면 다시 올릴 수 있습니다. 저장량은 방장 설정의 ‘사용량과 한도’에서 확인할 수 있습니다.",
   image_site_daily: "오늘 우편함의 이미지 올리기 한도에 도달했습니다. 한국 시각 오전 9시 이후 다시 시도해 주세요.",
   image_space_daily: "오늘 이 공간의 이미지 올리기 한도에 도달했습니다. 한국 시각 오전 9시 이후 다시 시도해 주세요.",
   image_participant_minute: "이미지를 너무 자주 올렸습니다. 잠시 뒤 다시 시도해 주세요.",

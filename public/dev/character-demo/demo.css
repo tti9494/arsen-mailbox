@@ -1,0 +1,5 @@
+body { margin:0; background:#21302e; }
+.chat-pane { min-height:100dvh; }
+.demo-title { padding:18px 20px; color:#fbf3dc; }
+.demo-title h1,.demo-title p { margin:0 0 4px; }
+.demo-title p { font-size:14px; }

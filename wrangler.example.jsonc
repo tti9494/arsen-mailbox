@@ -6,7 +6,23 @@
   "compatibility_date": "2026-08-01",
   "workers_dev": true,
   "preview_urls": false,
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
+  // 827: the Worker runs first for everything ("/*") except the listed public static files, which the asset
+  // layer answers by itself (no Worker call). Only non-HTML extensions under asset-only folders are listed, so
+  // every document (shells, /account, /store pages) and every API still starts in the Worker.
+  // A listed address never falls back to the Worker: a missing file is the asset layer's own 404.
+  // Headers for these files come from public/_headers. test/static-routing-827.test.ts keeps the three in step.
+  "assets": {
+    "directory": "./public", "binding": "ASSETS", "html_handling": "none",
+    "run_worker_first": [
+      "/*", "!/js/*.js", "!/js/*.json", "!/css/*.css",
+      "!/fonts/*.woff2", "!/fonts/*.ttf", "!/icons/*.png", "!/icons/*.svg",
+      "!/space/*.js", "!/space/*.css", "!/space/*.webp", "!/space/*.png",
+      "!/space/*.svg", "!/space/themes/*.json", "!/assets/*.webp", "!/assets/*.png",
+      "!/store/*.css", "!/store/*.js", "!/public346/*.css", "!/public346/*.js",
+      "!/public346/*.svg", "!/public346/*.woff2", "!/public346/*.ttf", "!/manifest.webmanifest",
+      "!/whats-new.json"
+    ]
+  },
   "observability": { "enabled": false, "logs": { "enabled": false, "invocation_logs": false } },
   "logpush": false,
   "triggers": { "crons": ["17 * * * *"] },

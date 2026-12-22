@@ -92,6 +92,17 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, out.status, out.body);
   }
 
+  // 공간 테마 목록: 운영에서는 상품 목록이 주는 자리라, 가짜 서버에서만 기존 테마 파일 목록으로 답한다.
+  if (url.pathname === "/space/themes.json" && req.method === "GET") {
+    return sendJson(res, 200, [
+      { id: "gureumsongi-study", name: "구름송이 서재", room_scene: "study", version: 1 },
+      { id: "forest", name: "숲", room_scene: "forest", version: 1 },
+      { id: "pastel", name: "파스텔", room_scene: "pastel", version: 1 },
+      { id: "dark", name: "어둠", room_scene: "dark", version: 1 },
+      { id: "pixel", name: "픽셀", room_scene: "pixel", version: 1 },
+    ]);
+  }
+
   // 정적 자산에 인증 헤더나 ?k= 전달 금지(Worker A serveAsset 동일 규칙)
   if (req.headers.authorization || req.headers["x-mailbox-key"] || url.searchParams.has("k")) {
     return sendJson(res, 404, { error: "not_found" });
@@ -104,9 +115,12 @@ const server = http.createServer(async (req, res) => {
 
   const isShell =
     url.pathname === "/" ||
-    url.pathname === "/app" ||
+    /^\/app(?:\/[\w-]+)?\/?$/.test(url.pathname) ||
+    url.pathname === "/my-rooms" ||
+    /^\/feedback(?:\/manage)?\/?$/.test(url.pathname) ||
     /^\/r\/[\w-]+\/?$/.test(url.pathname);
-  const relPath = isShell ? "/index.html" : url.pathname;
+  const dirIndex = { "/account": "/account/index.html", "/store": "/store/index.html" };
+  const relPath = isShell ? "/index.html" : dirIndex[url.pathname] || url.pathname;
   const safeFile = path.resolve(PUBLIC_ROOT, "." + relPath);
   if (!safeFile.startsWith(PUBLIC_ROOT)) {
     return sendJson(res, 404, { error: "not_found" });
