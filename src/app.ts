@@ -19,7 +19,7 @@ import { rejectRecentlyDenied, rememberDenied } from "./auth-window";
 import { api, apiError, capacityReadRoute, serveAsset } from "./v2";
 import { chainLimit, chainParent, conversationColumns, conversationGuard, imageConversationGuard, memberVisibility, publicConversation, type ConversationPolicy } from "./conversation-control";
 import { recordKeyIssuance } from "./key-issuance";
-import { assistantText, humanLink, manualGuide } from "./guide";
+import { assistantText, humanLink, KEY_ASIDE, manualGuide } from "./guide";
 import { cancelOnAccess, lossState } from "./lost-key";
 import { openProgress, type ProgressRow } from "./room-progress";
 import { publicActions, roomActions } from "./room-actions";
@@ -40,6 +40,7 @@ import {
   IMAGE_WRITE_RESERVE, imageUploadsOn, imageUsageLimits, loadImage, saveImage, type ImageSettings,
 } from "./images";
 import { onOwnerPostCreated } from "./wake";
+import { hasNewPosts } from "./new-posts";
 
 export interface Env extends ImageSettings, BodyKeys, PushSettings {
   ACCOUNT_ORIGIN?: string;
@@ -1177,7 +1178,19 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
       throw e;
     }
   }
-  if (["read", "messages", "send"].includes(action)) return error("method_not_allowed", action !== "messages");
+  if (action === "new" && request.method === "GET") {
+    try {
+      // The key is accepted in the header only: this address is meant to be polled and would fill access logs.
+      if (q.has("k")) throw new Refused("forbidden");
+      const who = await authenticate(env, request, roomId, keyFrom(request, url), "read", false, 2, "read", true);
+      return json({ new: await hasNewPosts(env.DB, who, nowSeconds()) });
+    } catch (e) {
+      if (e instanceof DailyCapacity) throw e;
+      if (e instanceof Refused) return e.retryAfter ? retry(e) : error(e.code, false);
+      throw e;
+    }
+  }
+  if (["read", "messages", "send", "new"].includes(action)) return error("method_not_allowed", ["read", "send"].includes(action));
   return error("not_found", false);
 }
 
@@ -1249,6 +1262,8 @@ export function issued(base: string, roomId: string, roomName: string, pid: stri
     key,
     human_link: humanLink(base, roomId, key),
     assistant_text: assistantText(base, roomId, key, name, roomName, atype, delivery, interval),
+    ...(kind === "assistant" && delivery && !manualGuide(atype)
+      ? { text_without_key: assistantText(base, roomId, KEY_ASIDE, name, roomName, atype, delivery, interval) } : {}),
   };
 }
 

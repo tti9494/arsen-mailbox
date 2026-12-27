@@ -12,6 +12,12 @@ The three `Pretendard-*.subset.woff2` files are modified subsets of Pretendard. 
 All of these fonts are distributed under the [SIL Open Font License 1.1](public/fonts/OFL-Pretendard-LICENSE.txt).
 They remain under that license when bundled with this software.
 
+## Jua
+
+Copyright 2018 The Jua Project Authors. `public/fonts/Jua-title.subset.woff2` holds only the
+letters of two fixed titles, cut from Jua Regular with fonttools. It is distributed under the
+[SIL Open Font License 1.1](public/fonts/OFL-Jua.txt).
+
 ## Gowun Batang
 
 Copyright 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang).

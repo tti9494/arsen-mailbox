@@ -11,7 +11,7 @@ function byokFields() {
   const fields = el("div", { className: "doc-list" },
     el("label", { className: "field" }, el("span", { className: "field-label" }, "제공자 API 키"), secret),
     el("label", { className: "field" }, el("span", { className: "field-label" }, "하루 호출 상한 (UTC)"), cap),
-    el("label", {}, consent, " 동의한 참가자가 직접 호명한 글 본문을 제공자에게 보내며 API 계정에서 사용료가 발생할 수 있음을 확인합니다."),
+    el("label", { className: "check-row" }, consent, el("span", { text: "동의한 참가자가 직접 호명한 글 본문을 제공자에게 보내며 API 계정에서 사용료가 발생할 수 있음을 확인합니다." })),
     el("p", { className: "field-hint", text: "제공자가 요금과 데이터 보관을 정합니다. API 키는 저장한 뒤 다시 표시하지 않습니다." }),
   );
   const reset = () => { secret.value = ""; consent.checked = false; };
@@ -22,6 +22,8 @@ function byokFields() {
     return { api_key: secret.value.trim(), provider, daily_cap: cap.valueAsNumber, consent: "room-message-v1" };
   } };
 }
+
+export const byokConnectFields = byokFields;
 
 export function assistantConnectionMethods(options, onChange) {
   let preset;

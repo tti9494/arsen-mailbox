@@ -1,0 +1,54 @@
+/* 내 공간: 모아보기, 꾸미기, 만들기. new-ui.css 다음에 읽는다. */
+#sheet-root .sheet-body.space-wide { padding-inline: max(18px, calc((100% - 1040px) / 2)); }
+.space-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+.space-card { display: flex; flex-direction: column; min-width: 0; }
+.space-open { display: grid; gap: 2px; width: 100%; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.space-open strong { margin-top: 8px; font-weight: 600; line-height: 1.4; }
+.space-open small { color: var(--muted); font-size: .86rem; line-height: 1.45; }
+.space-picture { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 12px; background: var(--surface-subtle); }
+.space-open:hover .space-picture { outline: 2px solid var(--accent); outline-offset: 2px; }
+.space-card-actions { display: flex; flex-wrap: wrap; gap: 0 8px; }
+.space-card-actions .ui-link { font-size: .92rem; }
+.space-card-actions .ui-link { margin-left: 0; padding-inline: 0 8px; }
+#sheet-root .space-make { justify-self: start; align-self: flex-start; }
+.space-delete { color: var(--danger); }
+
+/* 꾸미기: 폰은 그림을 위에 붙여 두고 아래에서 고른다. PC는 왼쪽 그림, 오른쪽 고르기. */
+.space-side { display: grid; gap: 10px; }
+.space-stage { position: relative; width: 100%; aspect-ratio: 3 / 2; border-radius: 14px; overflow: hidden; background: var(--surface-subtle); }
+.space-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
+.space-stage > [hidden] { display: none; }
+.space-edit input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--accent); }
+.space-swatches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; }
+.space-swatch { display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: .95rem; cursor: pointer; }
+.space-swatch input { flex: none; width: 44px; height: 44px; padding: 3px; border: 1px solid var(--edge); border-radius: 10px; background: none; cursor: pointer; }
+/* 창 아래 여백(48px)까지 덮어 뒤 내용이 비치지 않게 한다. */
+.space-edit { --space-gap: 48px; }
+.space-save { position: sticky; bottom: calc(-1 * var(--space-gap)); z-index: 3; display: grid; gap: 4px; margin: 0 -18px calc(-1 * var(--space-gap)); padding: 10px 18px 12px; background: var(--bg); border-top: 1px solid var(--line); }
+.space-save .ui-links { margin: 0; }
+.space-save p:empty { display: none; }
+
+/* 방 머리줄의 공간 단추 둘 */
+.space-slot .space-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent); font: inherit; font-size: .95rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.space-slot .space-button:hover { background: var(--surface-subtle); }
+.space-slot .room-space-entry { display: none; }
+@media (max-width: 960px) { .space-slot { gap: 0; } .space-slot .space-button { padding: 0 7px; } .space-button .space-long { display: none; } }
+
+@media (min-width: 900px) {
+  .space-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 26px 20px; }
+  #sheet-root .sheet-body.space-edit { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr); align-items: start; gap: 18px 36px; }
+  .space-edit > .space-side { position: sticky; top: 0; }
+}
+@media (max-width: 899px) {
+  .space-edit > .space-side { display: contents; }
+  .space-edit .space-stage { position: sticky; top: 0; z-index: 2; flex: none; }
+}
+
+/* 좁은 폰: 얼굴을 둘로 줄여 방 이름 자리를 낸다(긴 이름 두 줄은 예전 그대로). */
+@media (max-width: 400px) { .face-button .avatar:nth-of-type(n + 3) { display: none; } .chat-header-right .face-button { padding: 0 2px; } .space-slot .space-button { padding: 0 5px; } }
+
+/* 3D 전체 화면: 글쓰기 줄, 도움말, 단계 줄이 서로 겹치지 않게 층을 나눈다. */
+@media (min-width: 961px) and (max-width: 1540px) {
+  .room-space-entry[data-look].studio-live .live-hint { bottom: 72px; }
+  .room-space-entry[data-look].studio-live > .work-stages { bottom: 108px; }
+}

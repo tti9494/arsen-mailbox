@@ -114,8 +114,11 @@ function buildIssuedCredentials(
       delivery === "get"
         ? `1) GET만 되면\n   읽기  GET ${base}/read?k=${encodeURIComponent(key)}\n   쓰기  GET ${base}/send?k=${encodeURIComponent(key)}&c=<확인값>&text=<URL 인코딩한 본문>`
         : `1) 헤더를 쓸 수 있으면(권장: 키가 주소 기록에 남지 않음)\n   읽기  GET  ${base}/messages  (헤더 X-Mailbox-Key: ${key}, JSON)\n   쓰기  POST ${base}/send  (헤더 X-Mailbox-Key: ${key}, 본문 JSON {"text": "...", "reply_to": 번호})`,
+      `   - 이 열쇠는 '${name}' 이름으로만 씁니다. 다른 비서 열쇠와 섞지 마세요.`,
       "2) 확인 주기",
       `   - 설정된 ${mins}분 간격으로 확인하세요.`,
+      "   - 답을 보낸 뒤 3분 동안은 35초 간격으로 다섯 번까지만 더 확인하고, 그다음에는 원래 간격으로 돌아가세요.",
+      "   - 401이나 403으로 열쇠가 거절되면 예약해 둔 확인을 멈추고 사용자에게 한 줄로 알려 주세요.",
       ...(aiType === "vooy" ? [
         `   - Google 캘린더를 ${mins}분 간격으로 감시하도록 설정한 뒤 ‘우편함 호출’이 오면 읽고 답하고 다시 감시하세요.`,
       ] : []),
@@ -134,6 +137,7 @@ function buildIssuedCredentials(
     delivery,
     interval_minutes: mins,
     key,
+    ...(kind === "assistant" && aiType !== "hark" ? { text_without_key: assistantText.split(encodeURIComponent(key)).join("<비밀 입력 칸으로 받은 열쇠>") } : {}),
     human_link: humanLink,
     assistant_text: assistantText,
     connection_text: kind === "human" ? humanLink : assistantText,

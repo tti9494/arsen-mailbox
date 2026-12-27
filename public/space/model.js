@@ -321,7 +321,7 @@ export function buildOffice(scene = {}, seatedSlot = null) {
       r - l,
       .085,
       f - k,
-      (scene.props && scene.props !== 'library' ? {oak:'oak',walnut:'walnut',slate:'edge',tile:'sage'} : { oak: '#b58862', walnut: '#8b6251', slate: '#977957', tile: '#998a73' })[floor],
+      scene.floor?.[floor] ?? (scene.props && scene.props !== 'library' ? {oak:'oak',walnut:'walnut',slate:'edge',tile:'sage'} : { oak: '#b58862', walnut: '#8b6251', slate: '#977957', tile: '#998a73' })[floor],
       m,
     );
   }

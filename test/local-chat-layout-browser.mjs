@@ -21,7 +21,7 @@ const check = async (condition, argument) => {
   } catch (cause) {
     const view = await page.evaluate(() => ({
       heading: document.querySelector("#owner-room-heading, #guest-room-heading")?.textContent,
-      summary: document.querySelector("#room-summary")?.textContent,
+      summary: document.querySelector("#room-summary")?.title,
       status: document.querySelector("#chat-status-slot")?.textContent,
     }));
     throw new Error(`${condition} ${JSON.stringify(view)}`, { cause });
@@ -72,6 +72,7 @@ const { identifier } = await page.cdp("Page.addScriptToEvaluateOnNewDocument", {
     localStorage.setItem("arsen-mailbox-whats-new", ${JSON.stringify(seen)});
     localStorage.setItem("arsen.mailbox.v2.chat_prefs", ${JSON.stringify(preferences)});
     localStorage.setItem("arsen.mailbox.v2.theme", "light");
+    localStorage.setItem("arsen.mailbox.v2.look_moved","{}");
   }
 ` });
 
@@ -80,7 +81,7 @@ await page.goto(base + "/app/" + room + "/#k=" + key);
 await page.cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 await wait(".msg-row");
 assert.equal(await text("#owner-room-heading"), "제품 검토 방");
-assert.equal(await text("#room-summary"), "글 6개 · 참가자 4명 (AI 2명)");
+assert.equal(await page.evaluate(() => document.querySelector("#room-summary").title), "글 6개 · 참가자 4명 (AI 2명)");
 assert.ok(await page.evaluate(() => !location.hash && document.documentElement.dataset.chatSkin === "sky"));
 assert.equal(await text(`[data-room-id="${notes}"] .unread-badge`), "2");
 assert.equal(await page.evaluate(() => [...document.querySelectorAll(".msg-row")].every((row) =>
@@ -176,13 +177,13 @@ await page.click(btn("방 만들기"));
 await check(() => document.querySelector("#owner-room-heading").textContent === "새 검수 방" && !document.querySelector(".sheet-panel"));
 await page.click(opener);
 await page.click(`[data-room-id="${archive}"]`);
-await check(() => document.querySelector("#room-summary").textContent.startsWith("불러온 글 50개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("불러온 글 50개"));
 await page.evaluate(() => document.querySelector("[data-history-more]").focus({ preventScroll: true }));
 await press("Enter");
-await check(() => document.querySelector("#room-summary").textContent.startsWith("글 53개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("글 53개"));
 await page.click(opener);
 await page.click(`[data-room-id="${room}"]`);
-await check(() => document.querySelector("#room-summary").textContent.startsWith("글 6개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("글 6개"));
 await page.click(opener);
 if (!(await page.evaluate(() => document.querySelector(".sidebar-members").open))) {
   await page.click(".sidebar-members summary");
@@ -304,15 +305,15 @@ assert.equal(await page.evaluate(() => !!document.querySelector("#chat-owner-nam
 await press("Escape");
 await api(`/api/rooms/${notes}/messages?since=0`, undefined, guest.key, 403);
 await page.goto(retention.guestLink);
-await check(() => document.querySelector("#room-summary").textContent.startsWith("글 3개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("글 3개"));
 await api("/api/me", { retention_days: 7, confirm: "보관 기간 단축" }, retention.guestKey, 403, "PATCH");
 assert.equal((await api("/api/me", undefined, retention.key)).retention_days, 30);
 await api("/api/me", { retention_days: 7 }, retention.key, 400, "PATCH");
 assert.equal((await api("/api/me", { retention_days: 7, confirm: "보관 기간 단축" }, retention.key, 200, "PATCH")).retention_days, 7);
-await check(() => document.querySelector("#room-summary").textContent.startsWith("글 2개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("글 2개"));
 assert.equal(await page.evaluate(() => document.getElementById("messages-scroll-box").innerText.includes("보관 기간 경계 글")), false);
 await page.goto(base + "/app/" + retention.room + "/#k=" + retention.key);
-await check(() => document.querySelector("#room-summary").textContent.startsWith("글 2개"));
+await check(() => document.querySelector("#room-summary").title.startsWith("글 2개"));
 assert.ok((await text("#messages-scroll-box")).includes("최근 보관 글"));
 await page.evaluate(() => document.querySelector(".msg-reply-btn").focus({ preventScroll: true }));
 await page.click('.workspace-bottom [data-mailbox-view="dashboard"]');

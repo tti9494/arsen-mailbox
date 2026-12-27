@@ -18,6 +18,8 @@
   - 방 작업공간 보조 색: `public/css/ui-polish-543.css` 안 `.room-workspace`의 `--room-paper`, `--room-ink`, `--room-line`, `--room-soft`, `--room-tint`
   - `chat-skins.css` 기본(아르센 서재) 스킨, `eunho-fx-page.css`, `rooms-pane` 강조색, `theme.js`의 `meta[name="theme-color"]` 동기화는 모두 `tokens.css`의 `--accent`를 참조합니다.
 
+- **`public/css/look.css`**: 우편함 화면의 테마 가·나·다가 쓰는 색, 모서리, 글씨 굵기입니다. 테마마다 밝게와 어둡게가 따로 있으니 함께 고치세요. 기준은 [DESIGN.md](DESIGN.md)에 있습니다.
+
 ### 화면 내 기본 로고 마크
 - **`public/js/dom.js`**: `icon("mail")` SVG 정의
 

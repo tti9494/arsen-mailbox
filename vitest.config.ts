@@ -2,7 +2,7 @@ import { derive } from "./auth/private-kdf.mjs";
 import { deriveNative } from "./auth/private-kdf-node.mjs";
 import { createHash, randomBytes } from "node:crypto";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 // Test-only owner key (not a secret): the Worker is given only its SHA-256, exactly like production.
 export const TEST_OWNER_KEY = "amo_test-only-owner-key-0000000000000000";

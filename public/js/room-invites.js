@@ -1,5 +1,6 @@
 import { apiRequest } from "./api.js?v=2.3.0&invite=2";
 import { el, installModalFocusTrap } from "./dom.js?v=2.3.0";
+import { copyText, linkRow } from "./new-ui.js";
 
 export function consumeRoomInviteFragment() {
   const { pathname, search, hash } = window.location;
@@ -19,10 +20,9 @@ function copyLink(label, link, output) {
   const button = el("button", {
     type: "button", className: "btn", text: label,
     onClick: async () => {
-      try {
-        await navigator.clipboard.writeText(link);
+      if (await copyText(link)) {
         if (output.isConnected) output.textContent = "링크를 복사했습니다.";
-      } catch {
+      } else {
         if (!manual.isConnected) return;
         manual.value = link;
         manual.hidden = false;
@@ -47,10 +47,11 @@ const joinError = (code) => ({
 
 export function mountRoomInviteJoin(root, { roomId, token, createTurnstileControl, onJoin, onCancel }) {
   const main = el("main", { id: "main-focus", tabindex: "-1" });
-  const form = el("form", { className: "flow-card" });
+  const form = el("form", { className: "ui-page ui-stack" });
   const error = el("p", { className: "field-hint", role: "status" });
   const cancel = el("button", { type: "button", className: "btn", text: "닫기", onClick: onCancel });
-  form.append(el("h1", { text: "공유 초대로 방에 참여" }));
+  form.append(el("img", { className: "empty-art", src: "/assets/community/cut/guide-contribute.webp", width: 640, height: 476, alt: "" }),
+    el("h1", { text: "방에 초대받았어요" }));
   main.append(form);
   root.replaceChildren(el("div", { className: "public-page" }, main));
   if (!token) {
@@ -61,7 +62,7 @@ export function mountRoomInviteJoin(root, { roomId, token, createTurnstileContro
   }
 
   const name = el("input", { id: "invite-join-name", name: "name", className: "input", required: true, maxlength: 32, autocomplete: "off" });
-  const submit = el("button", { type: "submit", className: "btn btn-primary", text: "개인 입장 링크 받기", disabled: true });
+  const submit = el("button", { type: "submit", className: "btn btn-primary btn-block ui-main", text: "이 이름으로 들어가기", disabled: true });
   let proof = null;
   let busy = false;
   let failure = "";
@@ -77,8 +78,8 @@ export function mountRoomInviteJoin(root, { roomId, token, createTurnstileContro
   });
   name.addEventListener("input", update);
   form.append(
-    el("p", { className: "field-hint", text: "이 방에서 사용할 이름을 정하면 내 입장 링크를 받을 수 있습니다." }),
-    el("div", { className: "field" }, el("label", { for: name.id, text: "표시 이름" }), name),
+    el("p", { className: "field-hint", text: "쓸 이름만 정하면 됩니다. 이 방 하나만 보이고, 가입은 필요 없습니다." }),
+    el("div", { className: "field" }, el("label", { for: name.id, text: "방에서 쓸 이름" }), name),
     challenge.element, error, el("div", { className: "action-row" }, submit, cancel),
   );
   form.addEventListener("submit", async (event) => {
@@ -100,10 +101,10 @@ export function mountRoomInviteJoin(root, { roomId, token, createTurnstileContro
           !/^amk_[\w-]{32}$/.test(key)) throw new Error("invalid room link");
       // 기억하기는 처음엔 꺼 두고, 켠 사람만 기존 setRoomKey 기억하기로 저장한다.
       const rememberBox = el("input", { type: "checkbox", id: "invite-remember-device" });
-      const enter = el("button", { type: "button", className: "btn btn-primary", text: "방 열기",
+      const enter = el("button", { type: "button", className: "btn btn-primary btn-block ui-main", text: "방 열기",
         onClick: () => onJoin(key, rememberBox.checked) });
       const status = el("p", { className: "field-hint", role: "status" });
-      main.replaceChildren(el("section", { className: "flow-card" },
+      main.replaceChildren(el("section", { className: "ui-page ui-stack" },
         el("h1", { text: `${result.name}님의 입장 링크가 준비됐습니다` }),
         el("p", { className: "field-hint", text: "내 링크를 보관해 두면 다음에도 이 이름으로 들어올 수 있습니다. 다른 사람에게 보내지 마세요." }),
         copyLink("내 링크 복사", link.href, status), status,
@@ -152,13 +153,15 @@ export function openRoomInvites(sheets, { trigger, roomName, roomId, spaceKey, v
     });
   }
   open("방에 초대", (body) => {
-    const option = (text, onClick) => el("button", { type: "button", className: "btn btn-block", text, onClick });
+    const option = (title, sub, onClick) => linkRow({ title, sub, onClick });
     const notice = el("p", { className: "field-hint", role: "status" });
     body.append(
-      el("p", { text: roomName }),
-      option("여러 사람에게 보낼 링크", showShared),
-      option("한 사람 전용 링크", () => onAdd("human")),
-      option("비서 추가", () => onAdd("claude")),
+      el("h1", { tabindex: "-1", text: "누구를 초대하나요?" }),
+      el("p", { className: "field-hint", text: `‘${roomName}’ 방에 부릅니다. 받는 사람의 초대 화면에는 방 이름이 보이지 않습니다.` }),
+      el("div", { className: "ui-rows ui-rows-big" },
+        option("한 사람", "그 사람만 쓰는 링크입니다. 이 방 하나만 보입니다.", () => onAdd("human")),
+        option("여러 사람", "링크 하나를 여럿에게 보냅니다. 받은 사람이 이름을 정하고 들어옵니다.", showShared),
+        option("AI 비서", "쓰던 비서를 이 방으로 부릅니다.", () => onAdd("claude"))),
       copyLink("우편함 소개 주소 복사", new URL("/", location.origin).href, notice), notice,
     );
   });

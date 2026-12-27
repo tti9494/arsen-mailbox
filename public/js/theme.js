@@ -6,12 +6,14 @@ const VALID_MODES = ["system", "light", "paper", "dark"];
 let currentMode = "system";
 const listeners = new Set();
 
+// 새 우편함(data-look)은 고른 적이 없으면 어둡게 연다. 다른 페이지와, "시스템"을 직접 고른 사람은 그대로다.
+const defaultMode = () => document.documentElement.dataset?.look ? "dark" : "system";
 function readStoredMode() {
   try {
     const v = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return VALID_MODES.includes(v) ? v : "system";
+    return VALID_MODES.includes(v) ? v : defaultMode();
   } catch {
-    return "system";
+    return defaultMode();
   }
 }
 

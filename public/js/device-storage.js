@@ -1,3 +1,4 @@
+import { forgetOldSides } from "./look-move.js";
 import { clearAllPushDevice, isPushDeviceClearing } from "./push-device.js";
 
 // Only mailbox credentials and per-space drafts/layouts belong to this wipe.
@@ -11,7 +12,8 @@ function purge(storage, prefixes) {
 function clearStorage() {
   try {
     for (const k of ["space_key", "remember_space"]) localStorage.removeItem("arsen.mailbox.v2." + k);
-    purge(localStorage, ["arsen.mailbox.v2.room_key.", "arsen.mailbox.v2.workspace."]);
+    purge(localStorage, ["arsen.mailbox.v2.room_key.", "arsen.mailbox.v2.workspace.", "arsen.mailbox.v2.link_ok."]);
+    forgetOldSides();
   } catch { /* storage may be disabled */ }
   try { purge(sessionStorage, ["arsen.mailbox.v2.room-views."]); } catch { /* storage may be disabled */ }
   window.dispatchEvent(new Event("mailbox-device-clear"));

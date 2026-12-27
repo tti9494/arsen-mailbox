@@ -150,7 +150,7 @@ afterEach(() => {
 // ---- separation -----------------------------------------------------------------------------------------
 describe("separation", () => {
   it("imports only its own modules and the pinned account cryptography libraries, and binds only its own D1", () => {
-    const sources = import.meta.glob(["../src/*.ts", "../public/js/assistant-defaults.js"], { query: "?raw", import: "default", eager: true }) as Record<
+    const sources = import.meta.glob(["../src/*.ts", "../public/js/assistant-defaults.js", "../public/js/space-code.js"], { query: "?raw", import: "default", eager: true }) as Record<
       string,
       string
     >;
@@ -158,10 +158,11 @@ describe("separation", () => {
       for (const m of text.matchAll(/^\s*import[^"']*["']([^"']+)["']/gm)) {
         const sharedDefaults = ["../src/guide.ts", "../src/v2.ts", "../src/community.ts"].includes(path) &&
           m[1] === "../public/js/assistant-defaults.js";
+        const spaceCode = path === "../src/custom-spaces.ts" && m[1] === "../public/js/space-code.js";
         const changelog = path === "../src/community.ts" && m[1] === "../public/community-data.json";
         const accountCrypto = path === "../src/account-oauth.ts" && m[1] === "oauth4webapi";
         const storeData = path === "../src/store-catalog.ts" && m[1] === "../store-config/theme-gureumsongi-study.json";
-        expect(storeData || accountCrypto || (path.startsWith("../src/") && m[1].startsWith("./")) || sharedDefaults || changelog,
+        expect(storeData || spaceCode || accountCrypto || (path.startsWith("../src/") && m[1].startsWith("./")) || sharedDefaults || changelog,
           `${path} imports ${m[1]}`).toBe(true);
       }
       expect(text).not.toMatch(/console\.(log|info|warn|error|debug)/);

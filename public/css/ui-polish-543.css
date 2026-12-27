@@ -1262,3 +1262,9 @@ select.select, .settings-pane select { min-height: 44px; }
 .hero-actions .hero-account .hero-login-btn {
   font-size: var(--fs-14);
 }
+
+/* 빈 방의 큰 단추 둘 · 안 온 AI 안내 */
+.empty-actions { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: 280px; }
+.empty-actions .btn { width: 100%; min-height: 56px; font-size: var(--fs-15, 15px); }
+.invite-wait { flex-wrap: wrap; justify-content: flex-start; }
+.invite-wait > span:first-child { flex: 1 1 100%; }

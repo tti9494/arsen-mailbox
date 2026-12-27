@@ -4,6 +4,7 @@ import {samples} from "./seated-media.js";
 import { floorPlan } from "./plan-gait-cb69c4b5.js?v=4";
 import { createMascot, mascotControls, mascotPad } from "./mascot-gait-cb69c4b5.js?v=1";
 import { roomThemes, themePicker, sceneData } from "./themes.js";
+import { floorPicture } from "./floor-picture.js";
 import { el, resolveLastCheckedSeconds } from "../js/dom.js?v=2.3.0";
 import { buildDocumentCard, documentCards } from "../js/chat-document-cards.js";
 
@@ -153,7 +154,7 @@ export function mountSpace(entry, api) {
   const closeShelf = button("공유함 접기", () => shelfButton.click());
   shelf.prepend(closeShelf); closeShelf.classList.add("office-shelf-close");
   let alive = true, studio, canvas, generation = 0, people = [], messages = [], page = 0, selected = "", angle = 0, zoom = false;
-  let lastRoster, lastFiles, theme, themeGen=0, controller, lastThemeRead=0;
+  let lastRoster, lastFiles, theme, look=null, themeGen=0, controller, lastThemeRead=0;
   let live=null, liveRun=0, liveOpening=false, liveFailure="", flatLive=false;
   const touch = matchMedia("(pointer:coarse)").matches;
   const lowPower = (navigator.deviceMemory && navigator.deviceMemory <= 2) || navigator.connection?.saveData;
@@ -283,7 +284,7 @@ export function mountSpace(entry, api) {
   const motion=el("div",{className:"studio-motion"},motionInfo,replay,changeClip,resetClip,selectClip);
   // The expanded view fills the page. That is the view every browser gets. Where the browser also grants native
   // fullscreen, it is added on top; a refusal changes nothing.
-  let filled=false,native=false,restorePosition=null;
+  let filled=false,native=false,restorePosition=null,wantFull=false,closeOnShrink=false;
   const sizeControl=button("전체화면",()=>{
     if(filled){
       filled=false;
@@ -295,6 +296,8 @@ export function mountSpace(entry, api) {
     filled=true;fitScreen();sizeControl.focus();
     if(document.fullscreenEnabled && entry.requestFullscreen)entry.requestFullscreen().catch(()=>{});
   });
+  // 고른 테마를 읽은 뒤에 크게 연다. 먼저 열면 기본 색이 잠깐 보인다.
+  function goFull(){ if(wantFull&&!filled){closeOnShrink=true;sizeControl.click();} wantFull=false; }
   function fitScreen(){
     native=filled&&document.fullscreenElement===entry;
     entry.classList.toggle("studio-expanded",filled);
@@ -303,7 +306,7 @@ export function mountSpace(entry, api) {
     sizeControl.textContent=filled?"전체화면 닫기":"전체화면";
     sizeControl.setAttribute("aria-expanded",String(filled));
     syncLive();
-    if(!filled&&restorePosition){restorePosition();restorePosition=null;sizeControl.focus({preventScroll:true});}
+    if(!filled&&restorePosition){restorePosition();restorePosition=null;sizeControl.focus({preventScroll:true});if(closeOnShrink)api.onShrink?.();}
   }
   // Leaving native fullscreen, by Esc or the browser's own control, closes the expanded view with it.
   function screenChanged(){
@@ -332,7 +335,7 @@ export function mountSpace(entry, api) {
   function fallbackLive(reason,desktopReason="이 기기에서는 기존 보기로 표시합니다."){
     // PC에서 걷는 캐릭터를 고른 채 전체보기 3D를 쓸 수 없으면, 걸을 수 없는 큰 화면에 두지 않고 방 안 2D 지도로 돌아간다.
     if(!touch&&mascot.avatar){
-      liveFailure=desktopReason;
+      liveFailure=desktopReason;closeOnShrink=false;
       if(document.fullscreenElement===entry)document.exitFullscreen().catch(()=>{});
       filled=false;fitScreen();
       wants3D=false;useFlat("");
@@ -546,7 +549,7 @@ export function mountSpace(entry, api) {
     const mapped=!!samples[selected];
     replay.disabled=changeClip.disabled=!mapped||!studio;resetClip.hidden=!overrides[selected];
     if(!studio || !mapped || !picked?.on)motionInfo.textContent="방 활동 · "+stateOf(selected).label;
-    const state={run,activity:stateOf,overrides,motionInfo,people,view:view.value,page,zoom,selected,speakers,angle,vertical,theme:stage.dataset.theme};
+    const state={run,activity:stateOf,overrides,motionInfo,people,view:view.value,page,zoom,selected,speakers,angle,vertical,theme:stage.dataset.theme,look};
     if(flatLive || (!studio && !wants3D)) plan.render(state);
     else if(studio) studio.render(state);
     placePad();
@@ -632,19 +635,21 @@ export function mountSpace(entry, api) {
   refresh(); activity?.start();initialPosition();
   const access=activity?.roomThemes ?? roomThemes(api.roomId,api.themeAuth);
   themePicker(themeControls,{
-    read:access.read,apply:api.guest?null:access.apply,failure:api.failure,
+    read:access.read,apply:api.guest?null:access.apply,failure:api.failure,initial:api.initialTheme,own:api.ownSpaces,
     onApplied:()=>channel?.postMessage(api.roomId),
     preview:async product=>{
       const rev=++themeGen;const chosen=await sceneData(product);
       if(!alive||rev!==themeGen)return;
       theme=chosen;stage.dataset.theme=product.room_scene;
+      look=product.code?{key:JSON.stringify(product.code),props:chosen.props,picture:floorPicture(chosen)}:null;
       stage.style.setProperty("--scene-back",chosen.swatch[1]);stage.style.setProperty("--scene-floor",chosen.swatch[0]);
       live?.office.setScene(chosen);
+      goFull();
       if(wants3D)await start3D();else useFlat("");
     },
   }).then(value=>{if(alive){controller=value;lastThemeRead=Date.now();}else value.dispose();})
-    .catch(()=>{if(alive){if(wants3D)start3D();else useFlat("");}});
-  return { refresh, toggle: api.toggle && (async (id, enabled) => {
+    .catch(()=>{if(alive){goFull();if(wants3D)start3D();else useFlat("");}});
+  return { refresh, expand: () => { wantFull = true; if (!lowPower) wants3D = true; if (theme) goFull(); }, toggle: api.toggle && (async (id, enabled) => {
     try { await api.toggle(id, enabled); }
     catch (err) { if (alive) status.textContent = api.failure(err); }
   }), close() {

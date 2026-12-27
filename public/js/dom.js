@@ -160,6 +160,9 @@ const ICON_PATHS = {
     ["path", { d: "M21 3L10 14" }],
     ["path", { d: "M21 3L14 21L10 14L3 10L21 3Z" }],
   ],
+  arrowUp: [
+    ["path", { d: "M12 19V5M5 12L12 5L19 12" }],
+  ],
   relay: [
     ["path", { d: "M4 8H18L14.5 4.5" }],
     ["path", { d: "M20 16H6L9.5 19.5" }],
@@ -183,6 +186,18 @@ const ICON_PATHS = {
   close: [
     ["path", { d: "M6 6L18 18" }],
     ["path", { d: "M18 6L6 18" }],
+  ],
+  // 새 디자인에서 직접 그린 세 가지: 공간, 크게 보기, 소식.
+  cube: [
+    ["path", { d: "M12 3L20 7.5V16.5L12 21L4 16.5V7.5Z" }],
+    ["path", { d: "M4 7.5L12 12L20 7.5M12 12V21" }],
+  ],
+  expand: [
+    ["path", { d: "M14 4H20V10M10 20H4V14M20 4L14 10M4 20L10 14" }],
+  ],
+  megaphone: [
+    ["path", { d: "M4 10V14H7L17 18.5V5.5L7 10Z" }],
+    ["path", { d: "M8 14.5L9.5 19.5H12M20 10V14" }],
   ],
   panel: [
     ["rect", { x: 3, y: 4, width: 18, height: 16, rx: 2.5 }],
@@ -439,6 +454,12 @@ export function buildHeaderThemeSwitch(labelPrefix = "테마") {
 }
 
 /** 아바타 원: 비서 종류 그림(스티커 시트가 있는 종류는 그 시트의 정면 서기 칸, 나머지는 동화풍 초상) + 사람/기타 전용 SVG 아이콘 */
+// 사진이 없는 사람: 이름 첫 글자와, 이름마다 정해지는 색 번호(여섯 가지). 테마 가에서만 보인다.
+const personLook = (name) => {
+  const letters = [...String(name ?? "").trim()];
+  return letters.length ? { initial: letters[0], person: String(letters.reduce((sum, ch) => (sum * 31 + ch.codePointAt(0)) % 9973, 7) % 6) } : {};
+};
+
 export function buildAvatar(name, kindKey = "other", sizeClass = "", profile = null) {
   const meta = kindMeta({
     kind: kindKey === "human" ? "human" : "assistant",
@@ -446,6 +467,8 @@ export function buildAvatar(name, kindKey = "other", sizeClass = "", profile = n
   });
   const resolvedKind = meta?.id || "other";
 
+  // 고른 사진이 없으면 얼굴만 크게 그린 그림(css의 data-portrait)을 쓴다. 전신 그림은 그 css가 없는 화면에서만 보인다.
+  const portrait = profile?.avatarUrl ? undefined : profile?.avatar_preset || resolvedKind;
   const source = profile?.avatarUrl || (profile?.avatar_preset
     ? kindMeta({ kind: "assistant", ai_type: profile.avatar_preset }).avatarSrc
     : meta?.avatarSrc);
@@ -454,7 +477,7 @@ export function buildAvatar(name, kindKey = "other", sizeClass = "", profile = n
     const wrap = el("span", {
       className: cls,
       "aria-hidden": "true",
-      dataset: { kind: resolvedKind },
+      dataset: { kind: resolvedKind, portrait },
     });
     const img = el("img", {
       className: "avatar-img",
@@ -474,7 +497,7 @@ export function buildAvatar(name, kindKey = "other", sizeClass = "", profile = n
   const cls = sizeClass ? `avatar ${sizeClass}` : "avatar";
   return el(
     "span",
-    { className: cls, "aria-hidden": "true", dataset: { kind: resolvedKind } },
+    { className: cls, "aria-hidden": "true", dataset: { kind: resolvedKind, ...(resolvedKind === "human" ? personLook(name) : {}) } },
     icon(iconKey, "avatar-icon"),
   );
 }

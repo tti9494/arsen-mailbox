@@ -7,18 +7,19 @@ import help from "../public/help.html?raw";
 import faq from "../public/js/help-faq.json?raw";
 import guide from "../public/community-guide.html?raw";
 
-// 760 (entry A): key first, login below and labelled as an add-on, one name for the key.
-test("first screen puts space creation, then the key, above the account login", () => {
-  const hero = landing.slice(landing.indexOf('if (state.landingStep === "home")'), landing.indexOf('} else if (state.landingStep === "create")'));
-  const at = (s) => { const i = hero.indexOf(s); assert.ok(i >= 0, s); return i; };
-  assert.ok(at('"내 공간 만들기",\n') < at('"공간 열쇠로 열기",\n'));
-  assert.ok(at('"내 공간 만들기"') > at("heroAccount = el(") && at("          heroAccount,") > at('"공간 열쇠로 열기",\n'));
-  assert.match(hero, /text: "계정 로그인\(구매·공간 목록용, 열쇠 별도\)"/);
-  assert.match(hero, /onClick: \(\) => navigateTo\("\/app"\) \},\s*"공간 열쇠로 열기"/);
-  assert.doesNotMatch(hero, /초대 코드·열쇠로 입장|카카오로 시작|Google로 시작|이미 있어요/);
+// Start and the key come first, the account login is a separate page that says it is an add-on.
+test("first screen puts starting and the key above the account login", () => {
+  const home = landing.slice(landing.indexOf('if (state.landingStep === "home")'), landing.indexOf('} else if (state.landingStep === "login")'));
+  const login = landing.slice(landing.indexOf('} else if (state.landingStep === "login")'), landing.indexOf('} else if (state.landingStep === "create")'));
+  const at = (s) => { const i = home.indexOf(s); assert.ok(i >= 0, s); return i; };
+  assert.ok(at('"시작하기"') < at('"쓰던 방 열기"') && at('"쓰던 방 열기"') < at('"계정으로 로그인"'));
+  assert.match(home, /saved \? el\("button", [^\n]+navigateTo\("\/app"\) \}, "내 방으로 들어가기"\) : startForm/);
+  assert.doesNotMatch(home, /초대 코드·열쇠로 입장|카카오로 시작|Google로 시작|이미 있어요/);
+  assert.match(login, /방을 열 때는 공간 열쇠가 따로 필요합니다/);
+  assert.match(login, /"공간 열쇠로 열기"/);
   // same labels as the shared login screen (account.js socialLabel)
-  assert.match(hero, /"카카오 로그인"/);
-  assert.match(hero, /"Google 계정으로 로그인"/);
+  assert.match(login, /"카카오 로그인"/);
+  assert.match(login, /"Google 계정으로 로그인"/);
 });
 test("signed-in browsers only hide login buttons; the check is the boolean service endpoint", () => {
   assert.match(landing, /fetch\("\/api\/service\/me", \{ credentials: "same-origin", cache: "no-store" \}\)/);

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
-import { readFile, readdir, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { build } from "esbuild";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -18,13 +18,19 @@ const { vars, assets, compatibility_date } = unstable_readConfig({ config: "src/
 const bundle = await build({
   entryPoints: ["src/index.ts"], bundle: true, format: "esm", write: false,
 });
-const fixtureKey = randomBytes(32);
+// 시험판(local-trial.mjs)만 고정 포트와 남는 자료를 쓴다. 자동 시험은 지금처럼 매번 빈 자료로 시작한다.
+const option = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+const kept = option("state");
+if (kept) await mkdir(kept, { recursive: true, mode: 0o700 });
+const keyFile = kept && resolve(kept, "body.key");
+const fixtureKey = (keyFile && await readFile(keyFile).catch(() => null)) || randomBytes(32);
+if (keyFile) await writeFile(keyFile, fixtureKey, { mode: 0o600 });
 const runtime = new Miniflare(convertV4MiniflareOptions({
   modules: true,
   script: bundle.outputFiles[0].text,
   compatibilityDate: compatibility_date,
   host: "127.0.0.1",
-  port: accounts ? 18157 : 0,
+  port: accounts ? 18157 : Number(option("port") ?? 0),
   logRequests: false,
   unsafeRegisterWorker: false,
   serviceBindings: accounts ? { ACCOUNT_MAIL: accounts.mail, ACCOUNT_KDF: (await import("../auth/private-kdf.mjs")).derive } : {},
@@ -33,7 +39,7 @@ const runtime = new Miniflare(convertV4MiniflareOptions({
     BODY_KEYRING: JSON.stringify({ active: createHash("sha256").update(fixtureKey).digest("hex"), keys: [fixtureKey.toString("base64")] }),
     OWNER_KEY_SHA256: createHash("sha256").update(operator).digest("hex") },
   d1Databases: ["DB"],
-  ...(accounts ? {resourcePersistencePath:fixture+".state"} : {}),
+  ...(accounts || kept ? {resourcePersistencePath:kept ? resolve(kept, "d1") : fixture+".state"} : {}),
   assets: {
     directory: resolve("src", assets.directory),
     binding: assets.binding,
@@ -58,13 +64,18 @@ let published = false;
 try {
   const db = await runtime.getD1Database("DB");
   const files = (await readdir("migrations")).filter((name) => name.endsWith(".sql")).sort();
+  await db.prepare("CREATE TABLE IF NOT EXISTS local_migrations(name TEXT PRIMARY KEY)").run();
+  const done = new Set((await db.prepare("SELECT name FROM local_migrations").all()).results.map((row) => row.name));
   for (const file of files) {
+    if (done.has(file)) continue;
     const sql = await readFile(resolve("migrations", file), "utf8");
-    await db.batch(unstable_splitSqlQuery(sql).map((statement) => db.prepare(statement)));
+    await db.batch([...unstable_splitSqlQuery(sql).map((statement) => db.prepare(statement)),
+      db.prepare("INSERT INTO local_migrations VALUES(?)").bind(file)]);
   }
-  const invite = "ami_" + randomBytes(24).toString("base64url");
+  const invite = option("invite") ?? "ami_" + randomBytes(24).toString("base64url");
   await db.prepare(
-    "INSERT INTO invite_codes(code_hash,created_at,max_uses,expires_at) VALUES(?,unixepoch(),2,unixepoch()+3600)",
+    kept ? "INSERT INTO invite_codes(code_hash,created_at,max_uses,expires_at) VALUES(?,unixepoch(),1000,unixepoch()+31536000) ON CONFLICT DO NOTHING"
+      : "INSERT INTO invite_codes(code_hash,created_at,max_uses,expires_at) VALUES(?,unixepoch(),2,unixepoch()+3600)",
   ).bind(createHash("sha256").update(invite).digest("hex")).run();
   const base = (await runtime.ready).origin;
   const data = { base, invite, operator };
@@ -118,6 +129,8 @@ try {
   await writeFile(fixture, JSON.stringify(data), { mode: 0o600, flag: "wx" });
   published = true;
   console.log("Local Worker and isolated D1 ready");
+  // 사람보다 훨씬 빨리 누르는 화면 시험에서만 분당 횟수를 자주 비운다. 요청 간격 제한 자체는 vitest가 따로 시험한다.
+  if (process.argv.includes("--fast")) setInterval(() => void db.exec("DELETE FROM rate_hits\nUPDATE spaces SET request_minute_count=0").catch(() => {}), 1000).unref();
   await Promise.race([once(process, "SIGINT"), once(process, "SIGTERM")]);
 } finally {
   accounts?.close();
