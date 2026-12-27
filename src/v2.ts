@@ -4,6 +4,7 @@ import { decideAction, listActions, requestAction, runAction, setApprover } from
 import { managePush, consumePush, forgetPush } from "./room-push";
 import { routeQuestion } from "./questions";
 import scenePacks from "./room-scenes.json";
+import { customScene, customSpaces, roomSceneSql, sceneAnswer, type SceneRow } from "./custom-spaces";
 import { directHumanAllowed, frameOrigin } from "./human-frame";
 import {session,live} from "./account-session";
 import { roomStore } from "./room-store";
@@ -1258,20 +1259,23 @@ async function apiRoute(request: Request, env: Env, url: URL, ctx?: ExecutionCon
         guards = [guestRoomGuard(db, who)];
       }
       if (!guards) throw new Refused("unauthorized");
-      const rows = await db.batch<{room_scene:string}>([...guards, db.prepare("SELECT room_scene FROM rooms WHERE id=?").bind(room)]);
-      return json(rows.at(-1)!.results[0]);
+      const rows = await db.batch<SceneRow>([...guards, db.prepare(roomSceneSql).bind(room)]);
+      return json(sceneAnswer(rows.at(-1)!.results[0], Boolean(owner)));
     }
     if (!owner || !space) throw new Refused("forbidden");
     if (method !== "PATCH") throw new Refused("not_found");
     const {product_id, version, expected_scene} = body;
     const pack = scenePacks.find(p => p.id === product_id && p.version === version && p.pricing.tier === "free" && p.pricing.price_krw === 0);
-    if (!pack || typeof expected_scene !== "string" || expected_scene.length > 100 || Object.keys(body).length !== 3) throw new Refused("invalid");
+    const custom = pack ? undefined : customScene(product_id); // 내가 만든 공간은 같은 공간 주인의 것만
+    if (!pack && (!custom || version !== "1") || typeof expected_scene !== "string" || expected_scene.length > 100 || Object.keys(body).length !== 3) throw new Refused("invalid");
+    const scene = pack?.id ?? "my-" + custom;
+    if (custom) owner.push(requireSql(db, "not_found", "EXISTS(SELECT 1 FROM custom_spaces WHERE id=? AND space_id=?)", custom, space.id));
     const limit=spaceLimit(db, space.id, nowSeconds(), true, 16, STOP_MUTATIONS, space.allocation);
-    const rows=await db.batch<{room_scene:string}>([...owner, ...limit.guards,
-      db.prepare("UPDATE rooms SET room_scene=? WHERE id=? AND owner_id=? AND room_scene=? AND room_scene<>?").bind(pack.id,room,space.id,expected_scene,pack.id),
-      ...limit.updates, db.prepare("SELECT room_scene FROM rooms WHERE id=? AND owner_id=?").bind(room,space.id)]);
-    const actual=rows.at(-1)!.results[0].room_scene;
-    return actual===pack.id ? json({room_scene:actual}) : json({error:"settings_changed"},409);
+    const rows=await db.batch<SceneRow>([...owner, ...limit.guards,
+      db.prepare("UPDATE rooms SET room_scene=? WHERE id=? AND owner_id=? AND room_scene=? AND room_scene<>?").bind(scene,room,space.id,expected_scene,scene),
+      ...limit.updates, db.prepare(roomSceneSql).bind(room)]);
+    const actual=rows.at(-1)!.results[0];
+    return actual.room_scene===scene ? json(sceneAnswer(actual, true)) : json({error:"settings_changed"},409);
   }
   if (!space && memberKey && root === "rooms" && room && ["export", "avatars", "participants", "presentation"].includes(part) &&
       method === "GET" && !tail.length) {
@@ -1293,6 +1297,7 @@ async function apiRoute(request: Request, env: Env, url: URL, ctx?: ExecutionCon
   if (!space) throw new Refused(memberKey ? "forbidden" : "unauthorized");
   if (action === "me/ai" || action.startsWith("me/ai/")) return spaceAi(env, space, action, method, body);
   if (root === "me") return mySpace(env, space, action, method, body);
+  if (root === "custom-spaces" && part === undefined && !url.search) return customSpaces(env.DB, space, method, room, body);
   if (action === "rooms") return rooms(env, space, method, body, url);
   if (root !== "rooms" || !room) throw new Refused("not_found");
   const db = env.DB;

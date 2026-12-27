@@ -1,0 +1,608 @@
+/* 새 디자인: 화면 구성은 하나, 테마 셋(가 따뜻한, 나 또렷한, 다 단정한)은 색, 모서리, 말풍선, 글씨 굵기만 바꾼다.
+   맨 마지막에 읽는다. 예전에 색을 고른 사람도 첫 방문 때 한 번 테마 가로 옮긴다(look-move.js). 설정의 "예전 모습으로"를 누르면 옛 색이 이 자리 위에 나온다. */
+
+/* ---- 1. 어느 테마에서나 같은 것 ---- */
+:root { --fill: var(--accent); --fill-hover: var(--accent-hover); --fill-ink: var(--accent-ink); --send: var(--accent); --send-ink: var(--accent-ink); --mine: var(--accent-soft); --mine-ink: var(--text); --unread: var(--accent); --unread-ink: var(--accent-ink);
+  --busy: #7A4300; --busy-soft: #FFF0CC; --busy-dot: #E69A00; --ask: #5430A3; --ask-soft: #EDE6FD; --ask-dot: #7A4FD6; --good: #1A6B40;
+  --r-btn: 22px; --r-card: 18px; --r-item: 14px; --r-field: 16px; --r-bubble: 20px; --r-tail: 6px; --w-mid: 500; --w-strong: 600; }
+:root[data-theme="dark"] { --busy: #FFD35E; --busy-soft: #3A2F18; --busy-dot: #F5B52E; --ask: #CBB5FF; --ask-soft: #33294F; --ask-dot: #A98BFF; --good: #7BDCA0; --kind-human-name: #B9C6D4; --kind-claude-name: #DDB896; --kind-chatgpt-name: #9FCFB6; --kind-gemini-name: #C0BCEC; --kind-pickle-name: #C3D08A; --kind-hark-name: #E3AB9E; --kind-vooy-name: #E6A9A9; --kind-cue-name: #97CFC9; --kind-keyring-name: #DDBF86; --kind-muse-name: #AFC4E6; --kind-instinct-name: #D3B3E6; --kind-other-name: #C9C4BE; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --busy: #FFD35E; --busy-soft: #3A2F18; --busy-dot: #F5B52E; --ask: #CBB5FF; --ask-soft: #33294F; --ask-dot: #A98BFF; --good: #7BDCA0; --kind-human-name: #B9C6D4; --kind-claude-name: #DDB896; --kind-chatgpt-name: #9FCFB6; --kind-gemini-name: #C0BCEC; --kind-pickle-name: #C3D08A; --kind-hark-name: #E3AB9E; --kind-vooy-name: #E6A9A9; --kind-cue-name: #97CFC9; --kind-keyring-name: #DDBF86; --kind-muse-name: #AFC4E6; --kind-instinct-name: #D3B3E6; --kind-other-name: #C9C4BE; } }
+:root[data-look="na"] { --r-btn: 8px; --r-card: 8px; --r-item: 7px; --r-field: 8px; --r-bubble: 8px; --r-tail: 2px; --w-mid: 600; }
+:root[data-look="da"] { --r-btn: 10px; --r-card: 12px; --r-item: 10px; --r-field: 12px; --r-bubble: 16px; --r-tail: 4px; }
+
+/* ---- 2. 테마마다 다른 색 ---- */
+:root[data-look="ga"]:not([data-paper]) { --side: #F6E7DA; --edge: #8C7564; --bg: #FFFAF4; --surface: #FFFFFF; --surface-subtle: #F9ECE0; --line: #F0DFD0; --line-strong: #D6BFAC; --text: #2B201A; --muted: #64534A; --accent: #9A3A20; --accent-hover: #7E2C16; --accent-soft: #FFE3D6; --accent-ink: #FFFFFF; --fill: #FF9D85; --fill-hover: #FF8A6E; --fill-ink: #33120A; --send: #FF9D85; --send-ink: #33120A; --mine: #FF9D85; --mine-ink: #33120A; --unread: #9A3A20; --unread-ink: #FFFFFF; --warn: #7A4300; --warn-soft: #FFF0CC; --danger: #A3262A; --danger-soft: #FCE4E4; }
+:root[data-look="ga"][data-theme="dark"]:not([data-paper]) { --side: #16181F; --edge: #8A8F9E; --bg: #20232C; --surface: #2C303C; --surface-subtle: #2C303C; --line: #353A47; --line-strong: #545B6C; --text: #F4F3F1; --muted: #B9BDCA; --accent: #FFB3A0; --accent-hover: #FFC6B8; --accent-soft: #3A3F4E; --accent-ink: #2A100A; --fill: #FF9D85; --fill-hover: #FF8A6E; --fill-ink: #33120A; --send: #FF9D85; --send-ink: #33120A; --mine: #FF9D85; --mine-ink: #33120A; --unread: #FF9D85; --unread-ink: #33120A; --warn: #FFCF7A; --warn-soft: #3A2F18; --danger: #FFA3A3; --danger-soft: #46272A; }
+@media (prefers-color-scheme: dark) { :root[data-look="ga"]:not([data-theme="light"]):not([data-paper]) { --side: #16181F; --edge: #8A8F9E; --bg: #20232C; --surface: #2C303C; --surface-subtle: #2C303C; --line: #353A47; --line-strong: #545B6C; --text: #F4F3F1; --muted: #B9BDCA; --accent: #FFB3A0; --accent-hover: #FFC6B8; --accent-soft: #3A3F4E; --accent-ink: #2A100A; --fill: #FF9D85; --fill-hover: #FF8A6E; --fill-ink: #33120A; --send: #FF9D85; --send-ink: #33120A; --mine: #FF9D85; --mine-ink: #33120A; --unread: #FF9D85; --unread-ink: #33120A; --warn: #FFCF7A; --warn-soft: #3A2F18; --danger: #FFA3A3; --danger-soft: #46272A; } }
+:root[data-look="na"]:not([data-paper]) { --side: #EEF1F6; --edge: #6F7C92; --bg: #FFFFFF; --surface: #FFFFFF; --surface-subtle: #EEF1F6; --line: #D5DCE6; --line-strong: #B3BFD0; --text: #111827; --muted: #4A5568; --accent: #1D4ED8; --accent-hover: #1A41B5; --accent-soft: #E4ECFF; --accent-ink: #FFFFFF; --fill: #1D4ED8; --fill-hover: #1A41B5; --fill-ink: #FFFFFF; --send: #1D4ED8; --send-ink: #FFFFFF; --mine: #EDF3FF; --mine-ink: #111827; --unread: #1D4ED8; --unread-ink: #FFFFFF; --warn: #78350F; --warn-soft: #FEF3C7; --danger: #B42318; --danger-soft: #FDE8E6; }
+:root[data-look="na"][data-theme="dark"]:not([data-paper]) { --side: #0E1116; --edge: #73829A; --bg: #151A22; --surface: #1E2632; --surface-subtle: #222B38; --line: #283241; --line-strong: #3C495C; --text: #F3F6FA; --muted: #A5B2C6; --accent: #7DB0FF; --accent-hover: #A3C7FF; --accent-soft: #1B2C4D; --accent-ink: #0B1526; --fill: #2563EB; --fill-hover: #1D4ED8; --fill-ink: #FFFFFF; --send: #2563EB; --send-ink: #FFFFFF; --mine: #1E3A73; --mine-ink: #F3F6FA; --unread: #2563EB; --unread-ink: #FFFFFF; --warn: #FCD27A; --warn-soft: #3A2C10; --danger: #FF9C92; --danger-soft: #43211F; }
+@media (prefers-color-scheme: dark) { :root[data-look="na"]:not([data-theme="light"]):not([data-paper]) { --side: #0E1116; --edge: #73829A; --bg: #151A22; --surface: #1E2632; --surface-subtle: #222B38; --line: #283241; --line-strong: #3C495C; --text: #F3F6FA; --muted: #A5B2C6; --accent: #7DB0FF; --accent-hover: #A3C7FF; --accent-soft: #1B2C4D; --accent-ink: #0B1526; --fill: #2563EB; --fill-hover: #1D4ED8; --fill-ink: #FFFFFF; --send: #2563EB; --send-ink: #FFFFFF; --mine: #1E3A73; --mine-ink: #F3F6FA; --unread: #2563EB; --unread-ink: #FFFFFF; --warn: #FCD27A; --warn-soft: #3A2C10; --danger: #FF9C92; --danger-soft: #43211F; } }
+:root[data-look="da"]:not([data-paper]) { --side: #F6F7F8; --edge: #747C87; --bg: #FFFFFF; --surface: #FFFFFF; --surface-subtle: #F1F3F5; --line: #E3E6EA; --line-strong: #C5CAD1; --text: #16181D; --muted: #5A616B; --accent: #16181D; --accent-hover: #33373F; --accent-soft: #ECEEF1; --accent-ink: #FFFFFF; --fill: #16181D; --fill-hover: #33373F; --fill-ink: #FFFFFF; --send: #D0341C; --send-ink: #FFFFFF; --mine: var(--room-color); --mine-ink: #FFFFFF; --unread: #D0341C; --unread-ink: #FFFFFF; --warn: #7A4300; --warn-soft: #FFF3D9; --danger: #B3261E; --danger-soft: #FBE6E4; }
+:root[data-look="da"][data-theme="dark"]:not([data-paper]) { --side: #111316; --edge: #7D848F; --bg: #15171B; --surface: #1F2227; --surface-subtle: #24282E; --line: #2C3037; --line-strong: #444A54; --text: #F2F4F6; --muted: #A9B1BC; --accent: #F2F4F6; --accent-hover: #FFFFFF; --accent-soft: #2A2E35; --accent-ink: #15171B; --fill: #F2F4F6; --fill-hover: #FFFFFF; --fill-ink: #15171B; --send: #D0341C; --send-ink: #FFFFFF; --mine: var(--room-color); --mine-ink: #FFFFFF; --unread: #D0341C; --unread-ink: #FFFFFF; --warn: #FFCF7A; --warn-soft: #372D18; --danger: #FF9C92; --danger-soft: #43211F; }
+@media (prefers-color-scheme: dark) { :root[data-look="da"]:not([data-theme="light"]):not([data-paper]) { --side: #111316; --edge: #7D848F; --bg: #15171B; --surface: #1F2227; --surface-subtle: #24282E; --line: #2C3037; --line-strong: #444A54; --text: #F2F4F6; --muted: #A9B1BC; --accent: #F2F4F6; --accent-hover: #FFFFFF; --accent-soft: #2A2E35; --accent-ink: #15171B; --fill: #F2F4F6; --fill-hover: #FFFFFF; --fill-ink: #15171B; --send: #D0341C; --send-ink: #FFFFFF; --mine: var(--room-color); --mine-ink: #FFFFFF; --unread: #D0341C; --unread-ink: #FFFFFF; --warn: #FFCF7A; --warn-soft: #372D18; --danger: #FF9C92; --danger-soft: #43211F; } }
+/* 대화창 색을 따로 고르지 않은 사람(기본)은 대화도 테마 색을 따른다. */
+:root[data-look][data-chat-skin="arsen"], :root[data-look][data-chat-skin] .chat-skin-preview[data-preview-skin="arsen"] {
+  --chat-canvas-bg: var(--bg); --chat-canvas-ink: var(--text); --chat-canvas-muted: var(--muted); --chat-canvas-line: var(--line);
+  --chat-topbar-bg: var(--bg); --chat-topbar-line: var(--line); --chat-strip-bg: var(--surface-subtle); --chat-strip-ink: var(--muted);
+  --chat-composer-bg: var(--bg); --chat-composer-input-bg: var(--surface); --chat-composer-line: var(--line-strong);
+  --chat-bubble-other-bg: var(--surface); --chat-bubble-other-border: var(--line); --chat-bubble-other-ink: var(--text); --chat-bubble-other-muted: var(--muted); --chat-bubble-other-divider: var(--line);
+  --chat-bubble-mine-bg: var(--mine); --chat-bubble-mine-border: transparent; --chat-bubble-mine-ink: var(--mine-ink); --chat-bubble-mine-muted: var(--mine-ink); --chat-bubble-mine-divider: var(--line-strong);
+  --chat-code-other-bg: var(--surface-subtle); --chat-code-other-border: var(--line); --chat-code-other-ink: var(--text);
+  --chat-code-mine-bg: var(--surface); --chat-code-mine-border: var(--line); --chat-code-mine-ink: var(--text);
+  --chat-chip-mine-bg: var(--surface); --chat-chip-mine-border: var(--line-strong); --chat-chip-mine-ink: var(--text);
+}
+
+/* ---- 3. 글씨: 제목도 같은 고딕, 한 단계 작고 가볍게 ---- */
+:root[data-look] body { font-weight: 400; }
+:root[data-look] :is(.ui-page, .sheet-body) h1, :root[data-look] .home-words h1 { font: var(--w-strong) 1.45rem/1.4 var(--font-sans); letter-spacing: -.02em; }
+:root[data-look] :is(.ui-page, .sheet-body) h2, :root[data-look] .empty-state h2 { font: var(--w-strong) 1rem/1.5 var(--font-sans); }
+:root[data-look] .empty-state h2 { font-size: 1.15rem; }
+:root[data-look] :is(.pane-title, .rooms-pane .pane-title, .settings-pane .pane-title, #guest-room-heading, .sheet-header .pane-title) { font: var(--w-strong) 1.02rem/1.4 var(--font-sans); letter-spacing: -.01em; }
+:root[data-look] :is(.ui-page, .sheet-body, .home-words, .empty-state) p { font-size: .97rem; }
+:root[data-look] :is(.ui-page, .sheet-body, .home-words, .empty-state, .composer-wrap) .field-hint { font-size: .9rem; }
+:root[data-look] :is(.ui-page, .sheet-body) :is(.field-label, .field > label), :root[data-look] :is(.ui-link, .ui-row-text strong, .ui-fold > summary) { font-weight: var(--w-mid); font-size: .97rem; }
+:root[data-look] :is(.ui-rows-big strong) { font-size: 1.05rem; }
+
+/* ---- 4. 단추, 칸, 줄 ---- */
+:root[data-look] :is(.public-page, .sheet-panel, .empty-state, .settings-pane) .btn { border-radius: var(--r-btn); border-color: var(--line-strong); font-weight: var(--w-mid); font-size: .97rem; background: var(--surface); }
+:root[data-look] :is(.public-page, .sheet-panel, .empty-state, .settings-pane, .chat-pane, .guest-shell, .room-action-slot) .btn.btn-primary { background: var(--fill); border-color: var(--fill); color: var(--fill-ink); }
+:root[data-look] :is(.public-page, .sheet-panel, .empty-state, .settings-pane, .chat-pane, .guest-shell, .room-action-slot) .btn.btn-primary:hover:not(:disabled) { background: var(--fill-hover); }
+:root[data-look] :is(.ui-page, .sheet-body, .settings-pane) :is(.input, .select, textarea.input) { border-radius: var(--r-field); background: var(--surface); font-size: 1rem; }
+:root[data-look] :is(.ui-row, .ui-row-static, .kind-pick, .face-pick, .ui-card, .chat-hint) { border-radius: var(--r-item); }
+:root[data-look] :is(.space-open, .space-picture, .space-stage) { border-radius: var(--r-card); }
+:root[data-look] .ui-rows > * + * { border-radius: 0; }
+:root[data-look] :is(.ui-chip, .composer-panel .quick-prompt, .composer-panel .btn) { border-radius: var(--r-btn); background: var(--surface-subtle); }
+:root[data-look] .ui-chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+/* ---- 5. 얼굴: 번호와 지금 상태 점 ---- */
+.face { position: relative; display: inline-grid; flex: none; width: 40px; height: 40px; border-radius: 50%; }
+.face > .avatar { width: 100%; height: 100%; font-size: .95rem; }
+[data-face-number]::before { content: attr(data-face-number); position: absolute; right: -3px; bottom: -3px; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--bg); background: var(--text); color: var(--bg); font: 600 11px/1 var(--font-sans); }
+.msg-face, .msg-row > .avatar { position: relative; }
+.avatar[data-face-number] { overflow: visible; }
+.avatar[data-face-number] > .avatar-img { border-radius: 50%; }
+.face[data-tone]:not([data-tone="rest"])::after { content: ""; position: absolute; top: -1px; right: -1px; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--side); background: var(--tone); }
+[data-tone="busy"] { --tone: var(--busy-dot); --tone-ink: var(--busy); --tone-soft: var(--busy-soft); }
+[data-tone="ask"] { --tone: var(--ask-dot); --tone-ink: var(--ask); --tone-soft: var(--ask-soft); }
+[data-tone="called"] { --tone: var(--edge); --tone-ink: var(--muted); --tone-soft: var(--surface-subtle); }
+[data-tone="done"] { --tone: var(--good); --tone-ink: var(--good); --tone-soft: var(--surface-subtle); }
+[data-tone="fail"] { --tone: var(--danger); --tone-ink: var(--danger); --tone-soft: var(--danger-soft); }
+.face[data-tone="busy"] > .avatar { box-shadow: 0 0 0 2px var(--side), 0 0 0 3.5px color-mix(in srgb, var(--busy-dot) 55%, transparent); }
+.face[data-tone="ask"] > .avatar { box-shadow: 0 0 0 2px var(--side), 0 0 0 3.5px var(--ask-dot); }
+.mood { color: var(--tone-ink, var(--muted)); font-size: .8rem; font-variant-numeric: tabular-nums; }
+
+/* 그림 자리: 방 목록과 머리줄이 같은 모양을 쓴다. */
+.room-picture { display: grid; place-items: center; flex: none; width: 48px; height: 40px; border-radius: calc(var(--r-item) - 4px); overflow: hidden; background: var(--surface-subtle); color: var(--muted); }
+.room-picture img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-picture { position: relative; }
+.room-picture img:not(.is-plan) { position: absolute; left: -341%; top: -329%; width: 706%; max-width: none; height: 565%; }
+.side-fold-label { font-family: var(--font-sans); letter-spacing: 0; }
+
+/* ---- 6. 옆 목록: 비서, 대화방, 참가자, 바닥 세 단추 ---- */
+@media (min-width: 961px) {
+  :root[data-look] .room-workspace[data-sidebar="open"] { grid-template-columns: 280px minmax(0, 1fr); --page-left: 280px; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] { grid-template-columns: 72px minmax(0, 1fr); }
+  :root[data-look] .room-workspace[data-sidebar="hidden"] { grid-template-columns: minmax(0, 1fr); }
+  .room-workspace[data-sidebar="hidden"] > .rooms-pane { display: none; }
+  .room-workspace[data-sidebar="hidden"] > :is(.chat-pane, .room-dashboard) { grid-column: 1; }
+}
+:root[data-look] .room-workspace .rooms-pane { flex-direction: column; padding: 0; gap: 0; }
+@media (min-width: 961px) { :root[data-look] .room-workspace:not([data-sidebar="hidden"]) > .rooms-pane { display: flex; } }
+:root[data-look] .rooms-pane > .pane-topbar { flex: none; min-height: 58px; padding: 6px 10px 6px 14px; gap: 4px; border: 0; background: none; }
+:root[data-look] .rooms-pane > .pane-topbar .chat-header-left { flex: 1; min-width: 0; }
+:root[data-look] .rooms-pane > .pane-topbar .chat-header-right { gap: 0; }
+:root[data-look] #sidebar-fold-toggle { flex: none; width: 44px; min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-item); background: none; color: var(--muted); }
+:root[data-look] #sidebar-fold-toggle:hover { background: var(--surface-subtle); color: var(--text); }
+#sidebar-fold-toggle .icon { transform: scaleX(-1); transition: none; }
+:root[data-look] .room-workspace .rooms-pane .side-scroll { flex: 1; min-height: 0; display: block; padding: 0 10px 12px; overflow: hidden auto; }
+:root[data-look] .room-workspace .rooms-pane .side-fold { min-height: 44px; padding: 0 8px; gap: 6px; border-radius: var(--r-item); font-size: .84rem; font-weight: var(--w-mid); color: var(--side-muted, var(--muted)); background: none; }
+:root[data-look] .room-workspace .rooms-pane .side-head { position: static; display: flex; align-items: center; margin-top: 10px; padding: 0; border: 0; background: none; }
+:root[data-look] .room-workspace .rooms-pane .side-head > .btn { min-height: 44px; padding: 0 10px; border: 0; border-radius: var(--r-item); background: none; color: var(--accent); font-size: .88rem; font-weight: var(--w-mid); }
+:root[data-look] .room-workspace .rooms-pane :is(.rooms-list, .assistant-shortcuts) { max-height: none; overflow: visible; padding: 0; gap: 2px; }
+:root[data-look] .room-workspace .rooms-pane .room-group-body { display: grid; gap: 2px; }
+:root[data-look] .room-workspace .rooms-pane .room-group-body[hidden] { display: none; }
+:root[data-look] .room-workspace .assistant-nav { display: block; margin: 0; padding: 0; border: 0; }
+:root[data-look] .room-workspace .assistant-nav:has(.assistant-shortcuts:empty) { display: block; }
+:root[data-look] .room-workspace .rooms-pane .room-card { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; align-items: center; width: 100%; min-height: 60px; margin: 0; padding: 8px; border: 0; border-radius: var(--r-item); background: none; box-shadow: none; text-align: left; }
+:root[data-look] .room-workspace .rooms-pane .room-card .room-card-top { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; margin: 0; }
+:root[data-look] .room-workspace .rooms-pane .room-card .room-picture { grid-row: 1 / 3; }
+:root[data-look] .room-workspace .rooms-pane .room-card-name { font-size: .94rem; font-weight: var(--w-mid); line-height: 1.35; color: var(--room-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-workspace .rooms-pane .room-card .room-card-name::before { content: none !important; }
+:root[data-look] .room-workspace .rooms-pane .room-card-meta { display: flex; align-items: center; gap: 6px; }
+:root[data-look] .room-workspace .rooms-pane .room-card-time { display: inline; color: var(--side-muted, var(--muted)); font-size: .76rem; font-weight: 400; }
+:root[data-look] .room-workspace .rooms-pane .room-card-preview { display: block; grid-column: 2; margin-top: -20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--side-muted, var(--muted)); font-size: .82rem; font-weight: 400; line-height: 20px; }
+:root[data-look] .room-workspace .rooms-pane .room-card:hover { background: var(--room-soft); }
+:root[data-look] .room-workspace .rooms-pane .room-card[aria-current="true"] { background: var(--accent-soft); box-shadow: none; }
+:root[data-look] .room-workspace .rooms-pane .room-card[aria-current="true"] :is(.room-card-preview, .room-card-time) { color: var(--text); }
+:root[data-look] .unread-badge { min-width: 20px; height: 20px; padding: 0 6px; border: 0; border-radius: 10px; background: var(--unread); color: var(--unread-ink); font-size: .74rem; font-weight: 600; line-height: 20px; text-align: center; }
+:root[data-look] .room-workspace .rooms-pane .sidebar-members { margin-top: 10px; border: 0; background: none; max-height: none; }
+:root[data-look] .room-workspace .rooms-pane .sidebar-splitter { display: none; }
+:root[data-look] .room-workspace .side-foot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; flex: none; padding: 6px 10px 10px; border-top: 1px solid var(--room-line); }
+:root[data-look] .room-workspace .side-foot button { display: grid; justify-items: center; gap: 2px; width: 100%; min-height: 50px; padding: 5px 2px; border: 0; border-radius: var(--r-item); background: none; color: var(--side-muted, var(--muted)); font-size: .78rem; font-weight: 400; }
+:root[data-look] .room-workspace .side-foot button:is(:hover, [aria-expanded="true"], [aria-current="page"]) { background: var(--room-soft); color: var(--room-ink); text-decoration: none; }
+.side-foot .icon { width: 20px; height: 20px; }
+.side-more:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; flex: none; gap: 0 4px; padding: 8px 10px; border-top: 1px solid var(--room-line); }
+.side-more .room-utility { display: contents; }
+:root[data-look] .room-workspace .side-more :is(a, button) { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--r-item); background: none; color: var(--room-ink); font: 400 .88rem/1.3 var(--font-sans); text-decoration: none; text-align: left; cursor: pointer; }
+:root[data-look] .room-workspace .side-more :is(a, button):hover { background: var(--room-soft); }
+
+/* 얼굴과 그림만: 이름은 화면 읽기 도구와 마우스 도움말에 남는다. */
+@media (min-width: 961px) {
+  .room-workspace[data-sidebar="rail"] > .rooms-pane :is(.chat-header-left, .chat-header-right, .side-fold, .side-head-title, .assistant-shortcut-name, .assistant-shortcut-action, .sidebar-members, .room-card-name, .room-card-time, .room-card-preview, .room-group-toggle, .room-group-empty, .room-restore-label, .side-more, .side-foot span, .side-call span, .rooms-toolbar .btn span) { position: absolute; width: 1px; height: 1px; min-height: 0 !important; margin: 0; padding: 0 !important; overflow: hidden; clip-path: inset(50%); }
+  .room-workspace[data-sidebar="rail"] > .rooms-pane :is(.assistant-shortcut-action, .sidebar-members, .side-fold, .side-head-title, .side-more, .chat-header-right, .chat-header-left, .room-group-toggle) { display: none !important; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .side-scroll { padding: 0 6px 10px; scrollbar-width: none; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .assistant-shortcut { justify-content: center; padding: 8px 0; min-height: 56px; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane :is(.side-call, .side-head > .btn) { justify-content: center; width: 60px; padding: 0; font-size: 0; gap: 0; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .side-head { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--room-line); border-radius: 0; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .room-card { display: grid; grid-template-columns: 48px; justify-content: center; min-height: 52px; padding: 6px 0; position: relative; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .room-card .room-card-top { grid-template-columns: 48px; }
+  .room-workspace[data-sidebar="rail"] > .rooms-pane .room-card-meta { position: absolute; top: 2px; right: 2px; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .side-foot { grid-auto-flow: row; padding: 6px; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .side-foot button { min-height: 44px; font-size: 0; }
+}
+
+/* ---- 7. 머리줄과 폰의 얼굴 줄 ---- */
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar { min-height: 58px; padding: 6px 14px; border-bottom: 1px solid var(--line); }
+:root[data-look] .space-slot .space-button { min-height: 44px; padding: 0 10px; border-radius: var(--r-item); color: var(--text); font-size: .9rem; font-weight: var(--w-mid); }
+:root[data-look] .space-slot [data-open-spaces] { padding-left: 4px; }
+.space-button .room-picture { width: 44px; height: 34px; }
+.space-button[aria-pressed="true"] { background: var(--accent-soft) !important; }
+.face-row { display: none; }
+@media (max-width: 960px) {
+  .face-row:not([hidden]) { display: flex; flex: none; gap: 2px; padding: 8px 10px 6px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); background: var(--side); }
+  .face-row-item { display: grid; justify-items: center; align-content: start; gap: 5px; flex: none; min-width: 58px; max-width: 76px; min-height: 62px; padding: 2px 4px; border: 0; border-radius: var(--r-item); background: none; color: var(--text); font: 400 .76rem/1.25 var(--font-sans); cursor: pointer; }
+  .face-row-item > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .face-row-close { margin-left: auto; color: var(--muted); }
+  :root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar { padding: 6px 8px; }
+  :root[data-look] .face-button .avatar { display: none; }
+  :root[data-look] .face-button { min-width: 44px; justify-content: center; }
+  :root[data-look] .face-button::before { content: "참가자"; font-size: .8rem; color: var(--muted); }
+}
+.face-add { place-items: center; background: var(--surface-subtle); color: var(--muted); }
+
+/* ---- 8. 글: 남의 글은 왼쪽, 내 글은 오른쪽. 시각과 읽음은 말풍선 옆 ---- */
+.msg-side { display: flex; flex: none; flex-direction: column; justify-content: flex-end; align-self: flex-end; gap: 1px; padding-bottom: 2px; color: var(--chat-canvas-muted, var(--muted)); font-size: .75rem; line-height: 1.35; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.msg-row.is-mine .msg-side { align-items: flex-end; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box { padding: 18px 20px 14px; background: var(--bg); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row { gap: 10px; margin-top: 12px; padding: 0; border: 0; border-radius: 0; background: none; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-grouped { margin-top: 4px; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine { flex-direction: row-reverse; }
+:root[data-look] #messages-scroll-box .msg-face, :root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row > .avatar { width: 36px; height: 36px; flex: none; }
+:root[data-look] #messages-scroll-box .msg-face::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-col { display: flex; flex-direction: column; align-items: flex-start; flex: 1; gap: 4px; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-col { align-items: flex-end; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-meta { position: relative; min-height: 20px; gap: 6px; font-size: .82rem; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .sender-name { font-size: .86rem; font-weight: var(--w-mid); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-meta .chip { padding: 0 6px; border: 0; background: var(--surface-subtle); color: var(--muted); font-size: .72rem; font-weight: 400; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-meta { align-self: flex-end; justify-content: flex-end; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-meta > :is(.sender-name, .chip:not(.chip-relay)) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-bubble-row { display: flex; align-items: flex-end; gap: 7px; max-width: 100%; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble-row { flex-direction: row-reverse; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { flex: 0 1 auto; min-width: 0; max-width: 540px; padding: 9px 14px; border: 1px solid transparent; border-radius: var(--r-bubble); border-top-left-radius: var(--r-tail); background: var(--surface); color: var(--text); font-weight: 400; line-height: var(--chat-line-height); }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { background: color-mix(in srgb, var(--tint, var(--line)) 14%, var(--surface)); }
+:root[data-look="na"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { border-color: var(--line); }
+:root[data-look="da"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { background: var(--surface-subtle); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { border-color: transparent; border-radius: var(--r-bubble); border-top-right-radius: var(--r-tail); background: var(--mine); color: var(--mine-ink); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-body { color: inherit; }
+/* 글 도구(삭제, 메뉴)는 자리를 차지하지 않고 글 위에 떠 있다가, 가리키거나 누른 글에서만 보인다. */
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-col { position: relative; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-meta .msg-actions { position: absolute; top: -14px; bottom: auto; left: auto; right: -150px; transform: none; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row:is(.is-mine, .is-grouped) .msg-meta { position: absolute; top: 0; right: 0; height: 0; min-height: 0; overflow: visible; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row:is(.is-mine, .is-grouped) .msg-meta .msg-actions { top: -30px; right: 0; }
+:root[data-look] .question-chips .chip { border: 0; background: color-mix(in srgb, var(--surface) 70%, transparent); color: var(--text); font-size: .78rem; font-weight: 400; }
+:root[data-look] #messages-scroll-box .date-divider { font-size: .78rem; font-weight: 400; color: var(--chat-canvas-muted, var(--muted)); }
+
+/* ---- 9. 쓰는 곳 ---- */
+:root[data-look] body :is(.chat-pane, .guest-shell) > .composer-wrap { border-top: 0; padding-top: 6px; }
+:root[data-look] body .composer-wrap .composer-row > .composer-input { min-height: 46px; border-color: var(--edge); border-radius: var(--r-btn); background: var(--surface); }
+:root[data-look] body .composer-wrap .composer-mention { width: 44px; min-width: 44px; height: 46px; border-radius: var(--r-item); font-weight: 500; }
+:root[data-look] body .composer-wrap .composer-row > .btn-primary { width: 46px; min-width: 46px; height: 46px; min-height: 46px; border-radius: var(--r-btn); border-color: var(--send); background: var(--send); color: var(--send-ink); }
+:root[data-look] body .composer-wrap .composer-row > .btn-primary:disabled { opacity: 1; border-color: var(--line); background: var(--surface-subtle); color: var(--muted); }
+:root[data-look] .room-action-card { border: 0; border-radius: var(--r-card); background: var(--ask-soft); }
+:root[data-look] .room-action-card .room-action-title { color: var(--ask); }
+:root[data-look] .room-action-buttons .btn { min-height: 44px; border-radius: var(--r-btn); font-weight: var(--w-mid); }
+@media (max-width: 960px) {
+  :root[data-look][data-chat-skin="arsen"] #messages-scroll-box { padding: 12px 12px 10px; }
+  :root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row { gap: 8px; }
+  :root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { padding: 8px 13px; }
+}
+:root[data-look] body .composer-notes :is(.shared-hint, .composer-hint) { font-size: .78rem; font-weight: 400; color: var(--muted); }
+
+/* ---- 10. 설정의 테마 고르기 ---- */
+.look-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.look-card { display: grid; gap: 3px; align-content: start; min-height: 44px; padding: 8px 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-card); background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.look-back { grid-column: 1 / -1; justify-self: start; min-height: 44px; }
+.look-card strong { margin-top: 6px; font-weight: 600; font-size: .92rem; }
+.look-card small { color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.look-card[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.look-sample { display: grid; gap: 6px; padding: 12px 10px; border-radius: calc(var(--r-card) - 4px); background: #F4F6FB; }
+.look-sample > * { display: block; width: 62%; height: 14px; border-radius: 8px 8px 8px 3px; background: #E4EEDB; }
+.look-sample > i + i { justify-self: end; border-radius: 8px 3px 8px 8px; background: #FFDDD3; }
+.look-sample > b { width: 34%; border-radius: 8px; background: #FF9D85; }
+[data-look-option="na"] .look-sample { background: #EEF1F6; } [data-look-option="na"] .look-sample > i { border-radius: 2px; background: #FFFFFF; } [data-look-option="na"] .look-sample > i + i { background: #DCE7FF; } [data-look-option="na"] .look-sample > b { border-radius: 2px; background: #1D4ED8; }
+[data-look-option="da"] .look-sample { background: #FFFFFF; box-shadow: inset 0 0 0 1px #E3E6EA; } [data-look-option="da"] .look-sample > i { border-radius: 6px; background: #F1F3F5; } [data-look-option="da"] .look-sample > i + i { background: #E3E6EA; } [data-look-option="da"] .look-sample > b { border-radius: 5px; background: #16181D; }
+@media (max-width: 1099px) { .beside-row { display: none !important; } }
+
+/* ---- 11. 공간: 큰 그림 하나, 아래 한 줄 ---- */
+.space-show .space-stage { aspect-ratio: 16 / 9; max-height: 56vh; }
+.space-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; }
+.space-now-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.space-strip { display: flex; gap: 10px; padding: 4px 4px 8px; margin: 0 -4px; overflow-x: auto; }
+.space-pick { display: grid; flex: 0 0 132px; gap: 6px; padding: 5px 5px 8px; border: 1px solid transparent; border-radius: var(--r-card); background: none; color: var(--text); font: inherit; font-size: .84rem; text-align: center; cursor: pointer; }
+.space-pick .space-picture { border-radius: calc(var(--r-card) - 5px); }
+.space-pick:hover { background: var(--surface-subtle); }
+.space-pick[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+@media (min-width: 900px) { #sheet-root .sheet-body.space-show { padding-top: 14px; gap: 14px; } }
+
+/* 3D를 대화 옆에: 그림만 남기고 도구 줄은 감춘다. 도구는 '3D로 크게'에 있다. */
+.space-beside-toggle { display: none !important; }
+@media (min-width: 1100px) {
+  .space-beside-toggle { display: inline-flex !important; }
+  .space-beside-toggle .icon { transform: scaleX(-1); }
+  .office-open.office-vertical:has(.room-space-entry.is-beside) { --panel: 34%; }
+  .office-vertical .room-space-entry.is-beside:not(.studio-expanded) { display: block; padding: 10px; background: var(--side); overflow: hidden; }
+  .room-space-entry.is-beside:not(.studio-expanded) > :not(.office-stage) { display: none !important; }
+  .office-vertical .room-space-entry.is-beside:not(.studio-expanded) .office-stage { width: 100%; height: 100%; border-radius: var(--r-card); }
+}
+
+/* ---- 13. 테마마다 다른 살림새: 색 말고도 선, 간격, 모서리, 무게가 다르다. 단추의 자리와 차례는 같다. ---- */
+/* 가: 선이 없다. 옆 목록 위에 대화가 둥근 종이처럼 얹히고, 쓰는 칸은 큰 알약 하나다. */
+:root[data-look="ga"] { --r-btn: 24px; --r-card: 22px; --r-item: 16px; --r-field: 18px; --r-bubble: 22px; --r-tail: 7px; }
+:root[data-look="ga"] .room-workspace { background: var(--side); }
+:root[data-look="ga"] :is(.chat-pane, .guest-shell) > .pane-topbar, :root[data-look="ga"] .room-action-slot { border-color: transparent; }
+:root[data-look="ga"] .room-workspace :is(.side-foot, .side-more) { border-color: transparent; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row { margin-top: 18px; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { padding: 11px 17px; background: color-mix(in srgb, var(--tint, var(--line-strong)) 20%, var(--surface)); }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { background: var(--mine); }
+@media (min-width: 961px) { :root[data-look="ga"] .room-workspace:not([data-sidebar="hidden"]) > .chat-pane { border-top-left-radius: 30px; border-bottom-left-radius: 30px; overflow: hidden; } }
+/* 나: 선으로 칸을 나누고 촘촘하다. 고른 방은 흰 카드, 상태는 테두리 있는 표. */
+:root[data-look="na"] .room-workspace > .rooms-pane { border-right: 1px solid var(--line-strong); }
+:root[data-look="na"] .rooms-pane > .pane-topbar { border-bottom: 1px solid var(--line-strong); }
+:root[data-look="na"] :is(.chat-pane, .guest-shell) > .pane-topbar { border-bottom-color: var(--line-strong); }
+:root[data-look="na"] .room-workspace .rooms-pane :is(.room-card, .assistant-shortcut) { border: 1px solid transparent; }
+:root[data-look="na"] .room-workspace .rooms-pane .room-card { min-height: 54px; padding: 5px 7px; }
+:root[data-look="na"] .room-workspace .rooms-pane :is(.room-card-name, .assistant-shortcut-name) { font-size: .88rem; }
+:root[data-look="na"] .room-workspace .rooms-pane .room-card[aria-current="true"] { border-color: var(--line-strong); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent); }
+:root[data-look="na"] .space-slot .space-button { border: 1px solid var(--line-strong); background: var(--surface); }
+:root[data-look="na"] .space-slot { gap: 6px; }
+:root[data-look="na"][data-chat-skin="arsen"] #messages-scroll-box { font-size: calc(var(--chat-font-size) - 1px); }
+:root[data-look="na"][data-chat-skin="arsen"] #messages-scroll-box .msg-row { margin-top: 10px; }
+:root[data-look="na"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { padding: 8px 12px; border-color: var(--line); background: color-mix(in srgb, var(--surface-subtle) 55%, var(--bg)); }
+:root[data-look="na"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { border-color: color-mix(in srgb, var(--fill) 30%, var(--bg)); background: var(--mine); }
+:root[data-look="na"] .question-chips .chip { border: 1px solid var(--line-strong); border-radius: 4px; }
+:root[data-look="na"] .room-action-card { border: 1px solid var(--ask-dot); }
+:root[data-look="na"] body :is(.chat-pane, .guest-shell) > .composer-wrap { border-top: 1px solid var(--line-strong); padding-top: 10px; }
+:root[data-look="na"] .side-foot button { border: 1px solid var(--line) !important; background: var(--surface) !important; }
+/* 다: 흰 바탕에 회색 면만. 글씨가 가볍고, 색은 방의 색(내 말풍선, 고른 방)과 빨간 보내기뿐이다. */
+:root { --room-color: #21407A; }
+:root[data-room-scene="study"] { --room-color: #25584A; } :root[data-room-scene="pastel"] { --room-color: #96395A; } :root[data-room-scene="forest"] { --room-color: #2F5A3A; } :root[data-room-scene="pixel"] { --room-color: #653368; }
+:root[data-look="da"] :is(.chat-pane, .guest-shell) > .pane-topbar, :root[data-look="da"] .room-action-slot, :root[data-look="da"] .room-workspace .side-foot { border-color: transparent; }
+:root[data-look="da"] .room-workspace .rooms-pane .room-card { min-height: 60px; padding: 8px; }
+:root[data-look="da"]:not([data-paper]) .room-workspace .rooms-pane .room-card[aria-current="true"] { background: var(--room-color); }
+:root[data-look="da"]:not([data-paper]) .room-workspace .rooms-pane .room-card[aria-current="true"] :is(.room-card-name, .room-card-preview, .room-card-time) { color: #FFFFFF; }
+:root[data-look="da"] .space-slot [data-open-spaces] { background: var(--room-color); color: #FFFFFF; }
+:root[data-look="da"][data-chat-skin="arsen"] #messages-scroll-box .msg-row { margin-top: 20px; }
+:root[data-look="da"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { background: var(--mine); }
+:root[data-look="da"][data-chat-skin="arsen"]:not([data-paper]) .chat-pane .msg-row.is-mine .msg-bubble .question-chips .chip { background: rgb(0 0 0 / .28); color: #FFFFFF; }
+:root[data-look="da"][data-chat-skin="arsen"]:not([data-paper]) .msg-row.is-mine .msg-bubble :is(a, .msg-reply-ref, .msg-reply-ref *, .mini-action-btn) { color: #FFFFFF; }
+:root[data-look="da"] .room-action-card { background: var(--surface-subtle); }
+/* 가와 다의 쓰는 칸은 면 하나로 묶인다. */
+:root:is([data-look="ga"], [data-look="da"]) body .composer-wrap .composer-row { align-items: center; padding: 5px; border-radius: calc(var(--r-btn) + 5px); background: var(--surface-subtle); }
+:root[data-look="ga"] body .composer-wrap .composer-row { box-shadow: inset 0 0 0 1px var(--line); background: var(--surface); }
+:root:is([data-look="ga"], [data-look="da"]) body .composer-wrap .composer-row > .composer-input { border-color: transparent; background: transparent; padding-inline: 8px; }
+:root:is([data-look="ga"], [data-look="da"]) body .composer-wrap .composer-row > .composer-input:focus { outline: 0; border-color: transparent; }
+:root:is([data-look="ga"], [data-look="da"]) body .composer-wrap .composer-row:has(> .composer-input:focus) { outline: 2px solid var(--accent); outline-offset: 0; }
+:root:is([data-look="ga"], [data-look="da"]) body .composer-wrap .composer-row > .btn-primary:disabled { background: transparent; border-color: transparent; }
+
+/* 허락 카드: 무엇을 누가 허락해 달라는지와 두 단추는 그대로, 높이만 줄인다. */
+:root[data-look] .room-action-slot { padding-block: 6px 8px; }
+.room-action-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1px 12px; }
+:root[data-look] .room-action-card { padding: 8px 8px 8px 14px; }
+.room-action-card > * { grid-column: 1 / -1; }
+.room-action-card > .room-action-meta { grid-column: 1; }
+/* 단추는 늘 설명 아래에 둔다. 설명 끝이 가려진 채로 허용을 누르지 않게 한다. */
+.room-action-card > .room-action-buttons { grid-column: 2; flex-wrap: nowrap; margin: 0; }
+:root[data-look] .room-action-title { font-size: .8rem; }
+:root[data-look] .room-action-summary { font-size: .92rem; font-weight: 500; }
+:root[data-look] .room-action-meta { font-size: .74rem; }
+@media (max-width: 560px) {
+  .room-action-card > .room-action-buttons { grid-column: 1 / -1; margin-top: 4px; }
+  :root[data-look] .room-action-buttons .btn { flex: 1; padding-inline: 12px; font-size: .86rem; }
+  .room-action-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* 위로 넘어간 글은 반쯤 잘려 보이지 않게 끝을 흐린다. */
+#messages-scroll-box.is-scrolled { -webkit-mask-image: linear-gradient(transparent, #000 30px); mask-image: linear-gradient(transparent, #000 30px); }
+.thread-trigger.is-cut { opacity: 0; }
+:root[data-look="ga"][data-chat-skin="arsen"] .msg-row.is-mine .msg-bubble :is(a, .msg-reply-ref, .msg-reply-ref *, .mini-action-btn) { color: var(--mine-ink); }
+:root[data-look]:not([data-look="na"])[data-chat-skin="arsen"] .chat-pane .msg-row.is-mine .msg-bubble :is(.question-chips, .msg-reply-ref) { border-color: color-mix(in srgb, var(--mine-ink) 25%, transparent); }
+
+/* 열쇠로 여는 첫 화면과 맨 아래 띠도 같은 색을 쓴다. */
+:root[data-look] :is(.flow-card h1, .settings-card h2, .room-tools h2, .pane-title) { font-family: var(--font-sans); font-weight: var(--w-strong); letter-spacing: -.01em; }
+:root[data-look] #support-mailbox { border-color: var(--line); background: var(--side); }
+:root[data-look] #support-mailbox a, :root[data-look] #support-mailbox button { color: var(--text); }
+:root[data-look] .mailbox-community-links .btn { padding-inline: 8px; font-size: .88rem; word-break: keep-all; overflow-wrap: normal; }
+.ui-page a[href="/feedback"]:not(.btn) { display: flex; align-items: center; min-height: 44px; }
+.office-vertical .room-space-entry.is-beside:not(.studio-expanded) .office-stage { border-color: var(--line); background: var(--surface-subtle); }
+
+/* ---- 14. 구성: 얼굴 줄, 일하는 줄, 네모 그림에 겹친 얼굴, 넓은 대화, 알약 하나로 된 쓰는 칸 ---- */
+@font-face { font-family: "Jua Title"; src: url("/fonts/Jua-title.subset.woff2") format("woff2"); font-display: swap; }
+[data-kind="chatgpt"] { --tint: #5DA182; } [data-kind="hark"] { --tint: #E08A4C; } [data-kind="pickle"] { --tint: #8FAE3A; } [data-kind="muse"] { --tint: #7D9FD6; } [data-kind="cue"] { --tint: #AB8455; } [data-kind="claude"] { --tint: #CF7F55; } [data-kind="gemini"] { --tint: #8388CF; } [data-kind="keyring"] { --tint: #D9A92C; } [data-kind="instinct"] { --tint: #A084D4; } [data-kind="vooy"] { --tint: #DD6A4B; }
+/* 얼굴만 크게: 얼굴 그림이 동그라미 위로 살짝 나온다. 사진을 고른 비서와 사람은 원래대로다. */
+.avatar[data-portrait="chatgpt"] { --c: #5DA182; --at: 0 0; }
+.avatar[data-portrait="hark"] { --c: #E08A4C; --at: 33.333% 0; }
+.avatar[data-portrait="pickle"] { --c: #8FAE3A; --at: 66.667% 0; }
+.avatar[data-portrait="muse"] { --c: #7D9FD6; --at: 100% 0; }
+.avatar[data-portrait="cue"] { --c: #AB8455; --at: 0 50%; }
+.avatar[data-portrait="claude"] { --c: #CF7F55; --at: 33.333% 50%; }
+.avatar[data-portrait="gemini"] { --c: #8388CF; --at: 66.667% 50%; }
+.avatar[data-portrait="keyring"] { --c: #D9A92C; --at: 100% 50%; }
+.avatar[data-portrait="instinct"] { --c: #A084D4; --at: 0 100%; }
+.avatar[data-portrait="vooy"] { --c: #DD6A4B; --at: 33.333% 100%; }
+:root[data-look] .avatar[data-portrait]:is([data-portrait="chatgpt"], [data-portrait="hark"], [data-portrait="pickle"], [data-portrait="muse"], [data-portrait="cue"], [data-portrait="claude"], [data-portrait="gemini"], [data-portrait="keyring"], [data-portrait="instinct"], [data-portrait="vooy"]) { position: relative; overflow: visible; border: 0; background: color-mix(in srgb, var(--c) 78%, #FFFFFF); }
+:root[data-look] .avatar[data-portrait]:is([data-portrait="chatgpt"], [data-portrait="hark"], [data-portrait="pickle"], [data-portrait="muse"], [data-portrait="cue"], [data-portrait="claude"], [data-portrait="gemini"], [data-portrait="keyring"], [data-portrait="instinct"], [data-portrait="vooy"]) > .avatar-img { visibility: hidden; }
+:root[data-look] .avatar[data-portrait]:is([data-portrait="chatgpt"], [data-portrait="hark"], [data-portrait="pickle"], [data-portrait="muse"], [data-portrait="cue"], [data-portrait="claude"], [data-portrait="gemini"], [data-portrait="keyring"], [data-portrait="instinct"], [data-portrait="vooy"])::after { content: ""; position: absolute; inset: -9% 0 0; border-radius: 38% 38% 50% 50% / 34% 34% 46% 46%; background: url("/space/portraits-3cd12cae.webp") var(--at) / 400% 300%; }
+.face[data-tone="busy"] > .avatar { box-shadow: 0 0 0 2px var(--ring, var(--side)), 0 0 0 4px var(--busy-dot), 0 0 14px 3px color-mix(in srgb, var(--busy-dot) 32%, transparent); }
+.face[data-tone="ask"] > .avatar { box-shadow: 0 0 0 2px var(--ring, var(--side)), 0 0 0 4px var(--ask-dot); }
+.face[data-tone]:not([data-tone="done"], [data-tone="fail"])::after { content: none !important; }
+.face[data-tone]:is([data-tone="done"], [data-tone="fail"])::after { top: auto !important; right: -1px !important; bottom: -1px; width: 13px !important; height: 13px !important; z-index: 1; border-color: var(--ring, var(--side)) !important; }
+.face[data-face-number]:is([data-tone="done"], [data-tone="fail"])::after { bottom: auto; top: -1px !important; }
+
+/* 옆 목록 안에서는 --bg와 --surface가 다시 정해지므로, 화면 전체의 값을 이름을 바꿔 물려준다. */
+:root[data-look] { --panel-bg: var(--bg); --raise: var(--surface); }
+
+/* 방의 네모 */
+.room-tile { position: relative; display: block; flex: none; width: 50px; height: 50px; }
+:root[data-look] .room-tile > .room-picture { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 32%; background: var(--room-color); color: #FFFFFF; font: 500 1.2rem/1 var(--font-sans); }
+:root[data-look="na"] .room-tile > .room-picture { border-radius: 8px; } :root[data-look="da"] .room-tile > .room-picture { border-radius: 12px; }
+.room-tile > .room-picture img:not(.is-plan) { left: -269%; top: -201%; width: 554%; height: 369%; }
+.room-tile > .face-stack { position: absolute; right: -6px; bottom: -5px; display: flex; margin: 0; }
+:root[data-look] .room-tile .face-stack .avatar { width: 21px; height: 21px; min-width: 0; margin: 0 0 0 -6px; border: 0; box-shadow: 0 0 0 1.5px var(--ring, var(--side)); font-size: .6rem; }
+.room-tile .face-stack .avatar .avatar-icon { width: 13px; height: 13px; }
+
+/* 옆 목록 */
+@media (min-width: 961px) { :root[data-look] .room-workspace[data-sidebar="open"] { grid-template-columns: 296px minmax(0, 1fr); --page-left: 296px; } }
+:root[data-look] .rooms-pane .pane-title { font-size: 1.2rem; }
+:root[data-look="ga"] :is(.rooms-pane .pane-title, .home-words h1):not(#x) { font-family: "Jua Title", var(--font-sans); font-weight: 400; letter-spacing: .01em; }
+:root[data-look="ga"] .rooms-pane .pane-title:not(#x) { font-size: 1.4rem; }
+@media (min-width: 961px) { .rooms-pane > .pane-topbar .chat-header-right > [aria-label="설정 열기"] { display: none; } }
+:root[data-look] .room-workspace .rooms-pane .side-fold { font-size: .98rem; font-weight: var(--w-strong); color: var(--text); }
+:root[data-look] .room-workspace .rooms-pane .assistant-shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px 0; padding: 4px 0 0; }
+:root[data-look] .room-workspace .rooms-pane .assistant-shortcut { display: grid; justify-items: center; align-content: start; gap: 7px; width: auto; min-width: 0; min-height: 76px; padding: 6px 0 4px; border: 0; border-radius: var(--r-item); background: none; color: var(--text); text-align: center; }
+:root[data-look] .assistant-shortcut .face { width: 44px; height: 44px; }
+:root[data-look] .room-workspace .rooms-pane .assistant-shortcut-name { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: .84rem; font-weight: var(--w-mid); line-height: 1.25; }
+:root[data-look] :is(.assistant-shortcut, .assistant-now):hover { background: var(--room-soft); }
+.room-workspace .assistant-nav .assistant-shortcut::before { content: none; }
+.face-add { display: grid; border-radius: 50%; background: var(--raise); color: var(--text); }
+.assistant-nows { grid-column: 1 / -1; display: grid; gap: 4px; } .assistant-nows:empty { display: none; }
+:root[data-look] .assistant-now { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 6px 14px; border: 0; border-radius: var(--r-btn); background: var(--panel-bg); color: var(--text); font: 400 .88rem/1.35 var(--font-sans); text-align: left; white-space: nowrap; cursor: pointer; }
+.assistant-now > i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); }
+.assistant-now > strong { flex: none; font-weight: var(--w-strong); } .assistant-now > .now-what { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.assistant-now > .mood { flex: none; font-size: .84rem; }
+:root[data-look] .room-workspace .rooms-pane .room-card .room-tile { grid-row: 1 / 3; }
+:root[data-look] .room-workspace .rooms-pane .room-card { min-height: 64px; }
+:root[data-look] .room-workspace .rooms-pane .room-card[aria-current="true"] { background: var(--raise); --ring: var(--raise); }
+:root[data-look="na"] .room-workspace .rooms-pane .room-card { min-height: 60px; }
+:root[data-look="da"]:not([data-paper]) .room-workspace .rooms-pane .room-card[aria-current="true"] { background: var(--room-color); --ring: var(--room-color); }
+:root[data-look] .room-workspace .side-foot button { color: var(--text); font-size: .82rem; font-weight: var(--w-mid); }
+@media (min-width: 961px) {
+  :root[data-look] .room-workspace[data-sidebar="open"] .side-foot button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; white-space: nowrap; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .assistant-shortcuts { grid-template-columns: 1fr; gap: 0; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .assistant-shortcut { min-height: 56px; padding: 6px 0; justify-items: center; }
+  .room-workspace[data-sidebar="rail"] > .rooms-pane .assistant-nows { display: none; }
+  :root[data-look] .room-workspace[data-sidebar="rail"] > .rooms-pane .room-card { min-height: 60px; }
+}
+
+/* 머리줄: 방 그림, 방 이름, 있는 사람들. 어디를 눌러도 참가자가 열린다. */
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar { min-height: 68px; padding: 8px 20px; }
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .chat-header-left { position: relative; gap: 0; min-width: 0; }
+:root[data-look] .face-button { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-start; width: 100%; min-height: 48px; margin: 0; padding: 0; border: 0; border-radius: var(--r-item); background: none; }
+:root[data-look] .face-button::before { content: none; }
+:root[data-look] .face-button:hover ~ .title-stack .pane-title { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.face-button .room-tile { --ring: var(--bg); width: 46px; height: 46px; }
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .title-stack { padding-left: 64px; min-width: 0; }
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .pane-title { font-size: 1.12rem; }
+:root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .title-sub { display: block !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; color: var(--muted); }
+:root[data-look] .space-slot { display: inline-flex; gap: 0; border-radius: 18px; background: var(--surface); }
+:root[data-look] .space-slot .space-button { min-width: 44px; min-height: 48px; border-radius: 18px; }
+:root[data-look] .space-slot :is([data-full-space], [data-beside]) .space-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root[data-look] .space-button .room-picture { width: 56px; height: 38px; border-radius: 10px; background: none; }
+.room-picture img.is-whole { position: static !important; width: 100% !important; height: 100% !important; object-fit: cover; }
+:root[data-look="ga"] .space-slot { background: var(--surface-subtle); }
+
+/* 대화: 화면을 넓게 쓴다 */
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box { padding: 14px 28px 18px; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row { max-width: 980px; gap: 13px; }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { max-width: 640px; }
+:root[data-look] #messages-scroll-box .msg-face, :root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row > .avatar { width: 40px; height: 40px; }
+.msg-row :is(.msg-face, .avatar), .work-line { --ring: var(--bg); }
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine > :is(.msg-face, .avatar) { display: none; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble, :root[data-look="ga"] .work-bubble { background: color-mix(in srgb, var(--tint, var(--line-strong)) 26%, var(--chat-tint-base, var(--surface))); }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { background: var(--mine); }
+:root[data-look="ga"][data-theme="dark"] { --chat-tint-base: var(--bg); }
+@media (prefers-color-scheme: dark) { :root[data-look="ga"]:not([data-theme="light"]) { --chat-tint-base: var(--bg); } }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-bubble .msg-reply-ref { display: block; margin: 0 0 8px; padding: 7px 12px; border: 0; border-radius: 14px; background: color-mix(in srgb, currentColor 9%, transparent); color: inherit; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:root[data-look="ga"] .msg-reply-ref > :first-child { margin-right: 7px; }
+.work-line { display: flex; gap: 13px; width: 100%; max-width: 980px; margin: 18px auto 0; }
+.work-line > .face { width: 40px; height: 40px; margin-top: 4px; }
+.work-line > div { min-width: 0; } .work-line strong { font-size: .86rem; font-weight: var(--w-mid); }
+.work-bubble { display: grid; gap: 4px; min-width: 220px; max-width: 520px; margin-top: 4px; padding: 12px 17px; border: 1px solid transparent; border-radius: var(--r-bubble); border-top-left-radius: var(--r-tail); background: var(--surface-subtle); color: var(--text); }
+:root[data-look="na"] .work-bubble { padding: 9px 12px; border-color: var(--tone); }
+.work-bubble p { margin: 0; } .work-bubble > p:first-child { display: flex; align-items: center; gap: 11px; }
+.work-bubble .mood { color: var(--text); font-size: .94rem; font-weight: var(--w-mid); }
+.work-ask { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: .88rem; line-height: 1.5; }
+.work-dots { display: flex; gap: 5px; } .work-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--tone); animation: work-dot 1.4s ease-in-out infinite; }
+.work-dots i:nth-child(2) { animation-delay: .18s; } .work-dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes work-dot { 0%, 60%, 100% { opacity: .45; } 30% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .work-dots i { animation: none; } }
+
+/* 쓰는 칸 */
+:root[data-look] body .composer-wrap > *, :root[data-look] .room-action-slot > .room-action-card { width: 100%; max-width: 980px; margin-inline: auto; }
+:root[data-look] body :is(.chat-pane, .guest-shell) > .composer-wrap { padding-inline: 28px; }
+:root[data-look] .room-action-slot { padding-inline: 28px; }
+:root[data-look] body .composer-wrap .composer-row { display: flex; align-items: center; gap: 6px; }
+:root[data-look] body .composer-wrap .composer-row > .composer-input { flex: 1; min-width: 0; }
+:root[data-look] body .composer-wrap .composer-row > .icon-btn { flex: none; min-width: 44px; height: 46px; color: var(--text); }
+:root[data-look] body .composer-wrap .composer-mention { display: flex; align-items: center; gap: 7px; width: auto; padding: 0 15px 0 12px; border-radius: var(--r-btn); background: var(--line); font: var(--w-mid) .94rem/1 var(--font-sans); white-space: nowrap; }
+.composer-mention > span:first-child { font-size: 1.15rem; font-weight: 500; }
+:root[data-look] body .composer-wrap .composer-row > .btn-primary, :root[data-look] body .composer-wrap .composer-row > .btn-primary:disabled { border-color: var(--send); border-radius: 50%; background: var(--send); color: var(--send-ink); opacity: 1; }
+:root[data-look="na"] body .composer-wrap .composer-row > .btn-primary { border-radius: var(--r-btn) !important; }
+:root[data-look="da"] body .composer-wrap .composer-row > .btn-primary { border-radius: 10px !important; }
+.composer-row > .btn-primary .icon { width: 22px; height: 22px; }
+:root[data-look="ga"] body .composer-wrap .composer-row { padding: 6px; border-radius: 30px; }
+
+/* 첫 화면: 왼쪽은 예시 대화, 오른쪽은 방 이름 하나 */
+:root[data-look] .public-page:has(.home-hero) { background: var(--side); }
+:root[data-look] .public-page:has(.home-hero) .public-header { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; background: none; border: 0; }
+:root[data-look] .brand-mark-box { background: var(--fill); color: var(--fill-ink); border-radius: 14px; }
+.home-hero { align-items: stretch; flex: none; grid-template-columns: 1fr; gap: 0; width: calc(100% - 64px); max-width: 1216px; min-height: min(620px, calc(100dvh - 180px)); margin: 0 auto; padding: 0; overflow: hidden; border-radius: 48px; background: var(--bg); }
+:root[data-look="na"] .home-hero { border-radius: 12px; border: 1px solid var(--line-strong); } :root[data-look="da"] .home-hero { border-radius: 20px; }
+.home-words { position: relative; gap: 14px; padding: 48px; background: var(--surface-subtle); }
+:root[data-look] .home-words h1 { margin-bottom: 10px; font-size: 2.5rem; line-height: 1.3; }
+.home-start { display: flex; gap: 8px; padding: 6px; border-radius: 32px; background: var(--bg); }
+:root[data-look="na"] .home-start { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--edge); } :root[data-look="da"] .home-start { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line-strong); }
+.home-start:focus-within { outline: 2px solid var(--accent); }
+:root[data-look] .home-start .input { flex: 1; min-width: 0; min-height: 48px; padding: 0 16px; border: 0; outline: 0; box-shadow: none; background: none; color: var(--text); font-size: 1rem; }
+:root[data-look] .home-start .btn { flex: none; width: auto; min-height: 48px; margin: 0; padding: 0 20px; }
+:root[data-look] .home-words .ui-chip { background: var(--line); color: var(--text); }
+:root[data-look] .home-art { order: 0; width: 210px; max-width: 60%; margin: auto 0 0 auto; }
+.home-talk { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 48px; }
+.home-talk p { width: fit-content; margin: 0; padding: 12px 18px; border-radius: var(--r-bubble); border-top-left-radius: var(--r-tail); background: color-mix(in srgb, var(--tint, var(--line)) 26%, var(--chat-tint-base, var(--surface))); font-size: 1rem; line-height: 1.5; }
+:root[data-look="da"] .home-talk p { background: var(--surface-subtle); }
+.home-talk .is-me, :root[data-look="da"] .home-talk .is-me { align-self: flex-end; border-radius: var(--r-bubble); border-bottom-right-radius: var(--r-tail); background: var(--mine); color: var(--mine-ink); }
+.home-line { display: flex; gap: 16px; } .home-line > .face { --ring: var(--bg); width: 48px; height: 48px; }
+.home-line strong { display: block; margin: 0 0 5px 4px; font-size: .9rem; font-weight: var(--w-mid); }
+.home-more { display: grid; gap: 4px 32px; width: calc(100% - 64px); max-width: 1216px; margin: 16px auto 0; padding: 0 16px 24px; }
+@media (min-width: 900px) { .home-hero { grid-template-columns: 1.08fr 1fr; } .home-talk { order: -1; } .home-more { grid-template-columns: 1fr 1fr; align-items: start; } }
+:root[data-look] :is(.public-footer, #support-mailbox) { background: var(--side); border-color: transparent; }
+
+@media (max-width: 960px) {
+  :root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar { min-height: 58px; padding: 5px 6px; }
+  :root[data-look] .face-button { left: 44px; width: calc(100% - 44px); }
+  .guest-shell .face-button { left: 0 !important; width: 100% !important; }
+  .face-button .room-tile { display: none; }
+  :root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .title-stack { padding-left: 6px; }
+  :root[data-look] :is(.chat-pane, .guest-shell) > .pane-topbar .title-names { display: none; }
+  :root[data-look] .face-row { background: var(--bg); border-color: transparent; --ring: var(--bg); padding-top: 10px; }
+  .face-row .face { width: 44px; height: 44px; }
+  :root[data-look] .face-row-item { min-width: 62px; font-size: .82rem; }
+  :root[data-look][data-chat-skin="arsen"] #messages-scroll-box { padding: 10px 12px 12px; }
+  :root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row, .work-line { gap: 10px; }
+  :root[data-look] body :is(.chat-pane, .guest-shell) > .composer-wrap, :root[data-look] .room-action-slot { padding-inline: 10px; }
+  .mention-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-look] body .composer-wrap .composer-mention { width: 44px; padding: 0; justify-content: center; background: none; }
+  :root[data-look] body .composer-wrap .composer-row { gap: 0; }
+  .home-hero, .home-more { width: calc(100% - 20px); } .home-hero { min-height: 0; border-radius: 32px; }
+  :root[data-look] .public-page:has(.home-hero) .public-header { padding-inline: 14px; }
+  .home-words, .home-talk { padding: 28px 20px; } :root[data-look] .home-words h1 { font-size: 1.95rem; } :root[data-look] .home-art { width: 170px; margin-bottom: -14px; }
+}
+:root[data-look] .room-workspace .rooms-pane .side-head { margin-top: 4px; }
+:root[data-look] .room-workspace .rooms-pane .unread-nav { width: fit-content; min-height: 44px; margin: 0; padding: 0 12px; border: 0; border-radius: var(--r-btn); background: none; font-size: .84rem; }
+:root[data-look] .room-workspace .rooms-pane .unread-nav[aria-pressed="true"] { background: var(--raise); }
+body:has(.home-hero) { background: var(--side); }
+:root[data-look] .public-page:has(.home-hero) { max-width: none; }
+:root[data-look] #support-mailbox :is(a, button) { background: none; }
+.public-header-tools .hero-open-btn { white-space: nowrap; }
+@media (max-width: 560px) { :root[data-look] .public-header .hero-open-btn { padding-inline: 12px; font-size: .88rem; } :root[data-look] .public-page:has(.home-hero) .public-header { gap: 6px; } .public-page:has(.home-hero) .public-header-tools { gap: 4px; } .public-page:has(.home-hero) .brand-lockup { gap: 7px; font-size: .95rem; white-space: nowrap; } }
+.face-row .face-add { background: var(--surface-subtle); }
+/* 공간 화면: 고른 공간의 색이 큰 그림의 바탕이 된다. */
+.space-stage[data-scene] { --stage: #3E6A5A; } .space-stage[data-scene="pastel"] { --stage: #A377A0; } .space-stage[data-scene="dark"] { --stage: #13233F; } .space-stage[data-scene="forest"] { --stage: #3F6B4A; } .space-stage[data-scene="pixel"] { --stage: #55396C; }
+:root[data-look] .space-show .space-stage { background: var(--stage, var(--surface-subtle)); }
+:root[data-look] .space-show .space-now h2 { font-size: 1.3rem; }
+@media (max-width: 560px) { .space-now-actions { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } :root[data-look] .space-now-actions .btn { padding-inline: 8px; } }
+@media (min-width: 961px) { :root[data-look] .rooms-pane > .pane-topbar { min-height: 68px; } :root[data-look] .room-workspace[data-sidebar="hidden"] > .chat-pane > .pane-topbar { padding-left: 14px; } }
+.public-page:has(.home-hero) .public-header { flex-wrap: wrap; height: auto; }
+/* 테마 카드의 작은 견본: 가는 밤빛 바탕이다. */
+.look-sample { background: #20232C; } .look-sample > i { background: #424C31; } .look-sample > i + i { background: #FF9D85; } .look-sample > b { background: #FFD35E; }
+:root[data-look] .settings-card > .settings-chat { display: flex; align-items: center; justify-content: flex-start; gap: 10px; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: var(--r-item); background: none; color: var(--text); }
+.settings-card > .settings-chat .menu-label { position: static; display: inline; width: auto; height: auto; clip-path: none; font-size: .95rem; }
+.settings-card > .look-grid + * { margin-top: 12px; }
+:root[data-look] :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+/* 지금 못 누르는 단추: 흐리게 하지 않고 바탕만 비운다. 글은 읽혀야 왜 못 누르는지 안다. */
+:root[data-look] :is(.public-page, .sheet-panel, .settings-pane) .btn:disabled { opacity: 1; border-color: var(--line); background: var(--surface-subtle); color: var(--muted); }
+/* 제목은 머리줄에 이미 있다. 화면 읽기와 초점을 위해 남겨 둔다. */
+.space-show > h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-look-option="da"] .look-sample > i + i { background: #25584A; } [data-look-option="da"] .look-sample > b { background: #D0341C; }
+/* 공지 줄: 허락 카드와 같은 폭으로 놓고, 두 줄이 머리줄에 잘리지 않게 한다. */
+:root[data-look] .chat-pin { width: calc(100% - 24px); max-width: 980px; margin: 6px auto; padding: 4px 14px; border: 0; border-radius: var(--r-item); background: var(--surface-subtle); }
+:root[data-look] .chat-pin summary { min-height: 44px; height: auto; padding: 4px 0; }
+:root[data-look="na"] .chat-pin { border: 1px solid var(--line-strong); }
+/* 글 단추가 바로 아래 말풍선에 가려지지 않게 한다. */
+:root[data-look][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-meta .msg-actions { z-index: 3; }
+/* 새 소식: 제목도 같은 글꼴로, 아래 단추 줄 밑으로 글이 비치지 않게. */
+:root[data-look] .whats-new-entry h3 { font-family: var(--font-sans); font-weight: 600; font-size: 1.08rem; }
+:root[data-look] .whats-new-list > .whats-new-actions { background: var(--bg); box-shadow: 0 60px 0 var(--bg); }
+
+/* 방 설정의 접힌 두 줄: 눌러 펼치는 줄임을 화살표로 보인다. */
+:root[data-look] .sheet-body details.field > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; cursor: pointer; }
+:root[data-look] .sheet-body details.field > summary::after { content: ""; width: 7px; height: 7px; margin: 0 6px 4px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+:root[data-look] .sheet-body details.field[open] > summary::after { margin-bottom: -4px; transform: rotate(-135deg); }
+
+/* ---- 15. 가의 글씨와 얼굴: 읽는 글 500, 이름과 제목 700, 본문 16px. ---- */
+:root[data-look="ga"] { --w-mid: 700; --w-strong: 700; --font-sans: "Pretendard Variable", "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif; }
+:root[data-look="ga"] body { font-weight: 500; }
+:root[data-look="ga"] .icon { stroke-width: 2; }
+/* 옆 목록: 비서 얼굴은 제목 없이 바로 놓인다. 접었거나 키보드로 오면 제목이 보인다. */
+:root[data-look="ga"] .rooms-pane .pane-title:not(#x) { font-size: 1.5rem; }
+:root[data-look="ga"] .rooms-pane .assistant-nav[open] > .side-fold:not(:focus-visible) { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); }
+:root[data-look="ga"] .rooms-pane .side-count { display: none; }
+:root[data-look="ga"] .room-workspace .rooms-pane .side-fold { gap: 4px; font-size: 1.1rem; }
+:root[data-look="ga"] .room-workspace .rooms-pane .side-fold .icon { order: 1; color: var(--muted); }
+:root[data-look="ga"] .room-workspace .rooms-pane .sidebar-members .side-fold { font-size: .95rem; }
+:root[data-look="ga"] .room-workspace .rooms-pane .side-head { margin-top: 10px; }
+:root[data-look="ga"] .room-workspace .rooms-pane .side-head > .btn { font-size: 1rem; }
+:root[data-look="ga"] .room-workspace .rooms-pane .assistant-shortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 0; }
+:root[data-look="ga"] .assistant-shortcut .face { width: 50px; height: 50px; }
+:root[data-look="ga"] .room-workspace .rooms-pane .assistant-shortcut-name { font-size: .95rem; }
+:root[data-look="ga"] .assistant-now { font-size: .95rem; font-weight: 500; }
+:root[data-look="ga"] .room-workspace .rooms-pane .room-card { padding: 8px 10px; border-radius: 20px; }
+:root[data-look="ga"] .room-workspace .rooms-pane .room-card-name { align-self: start; padding-top: 3px; font-size: 1.06rem; }
+:root[data-look="ga"] .room-workspace .rooms-pane .room-card-meta { align-self: start; padding-top: 5px; }
+:root[data-look="ga"] .room-workspace .rooms-pane .room-card-preview { margin-top: -23px; font-size: .88rem; font-weight: 500; }
+:root[data-look="ga"] .room-workspace .rooms-pane .room-card-time { font-size: .84rem; font-weight: 500; }
+:root[data-look="ga"] .unread-badge { min-width: 22px; height: 22px; border-radius: 11px; font-size: .82rem; font-weight: 700; line-height: 22px; }
+:root[data-look="ga"] .room-workspace .side-foot button { font-size: .94rem; }
+/* 머리줄과 폰 얼굴 줄 */
+:root[data-look="ga"] :is(.chat-pane, .guest-shell) > .pane-topbar .pane-title:not(#x) { font-size: 1.28rem; font-weight: 700; line-height: 1.3; }
+:root[data-look="ga"] .workspace-menu-toggle .icon { width: 24px; height: 24px; }
+:root[data-look="ga"] :is(.chat-pane, .guest-shell) > .pane-topbar .title-sub { font-size: .92rem; }
+:root[data-look="ga"] .face-button .room-tile { width: 48px; height: 48px; }
+:root[data-look="ga"] .space-slot .space-button { min-height: 50px; font-size: 1rem; }
+/* 새 소식은 그림과 점만. 이름은 화면 읽기에 남는다. */
+:root[data-look="ga"] .rooms-pane > .pane-topbar .chat-header-right .whats-new-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* 사람도 저마다 색과 이름 첫 글자가 있다. */
+:root[data-look="ga"] [data-person="0"] { --person: #2F6B7A; } :root[data-look="ga"] [data-person="1"] { --person: #8A4A6B; } :root[data-look="ga"] [data-person="2"] { --person: #54682F; } :root[data-look="ga"] [data-person="3"] { --person: #8A5230; } :root[data-look="ga"] [data-person="4"] { --person: #5B549A; } :root[data-look="ga"] [data-person="5"] { --person: #3A5F9A; }
+:root[data-look="ga"] .avatar[data-person] { display: inline-grid; place-items: center; border: 0; background: var(--person); color: #FFFFFF; }
+:root[data-look="ga"] .avatar[data-person] > .avatar-icon { display: none; }
+:root[data-look="ga"] .avatar[data-person]::before { content: attr(data-initial); font: 700 1.15em/1 var(--font-sans); }
+:root[data-look="ga"] .msg-row > .avatar[data-person], :root[data-look="ga"] .msg-face > .avatar[data-person] { font-size: 1.1rem; }
+:root[data-look="ga"] .msg-row:has([data-person="0"]) { --tint: #3F93A8; } :root[data-look="ga"] .msg-row:has([data-person="1"]) { --tint: #B8628F; } :root[data-look="ga"] .msg-row:has([data-person="2"]) { --tint: #7B9645; } :root[data-look="ga"] .msg-row:has([data-person="3"]) { --tint: #C0743F; } :root[data-look="ga"] .msg-row:has([data-person="4"]) { --tint: #8078CE; } :root[data-look="ga"] .msg-row:has([data-person="5"]) { --tint: #5583CF; }
+/* 대화: 글자 크기 설정은 그대로 따르고 가에서만 한 단계 크다. */
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box { font-size: calc(var(--chat-font-size) + 1px); }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row { gap: 14px; margin-top: 22px; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-grouped { margin-top: 6px; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .msg-bubble { font-weight: 500; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row.is-mine .msg-bubble { border-radius: 24px 24px 8px; }
+:root[data-look="ga"] #messages-scroll-box .msg-face, :root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row > .avatar, :root[data-look="ga"] .work-line > .face { width: 44px; height: 44px; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row .sender-name, :root[data-look="ga"] .work-line strong { font-size: 1.02rem; color: var(--text); }
+:root[data-look="ga"] .msg-side, :root[data-look="ga"] #messages-scroll-box .date-divider { font-size: .84rem; font-weight: 500; }
+:root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-bubble .msg-reply-ref { font-size: .92rem; }
+:root[data-look="ga"] .work-bubble .mood { font-size: 1rem; }
+:root[data-look="ga"] .work-ask { font-size: .95rem; }
+:root[data-look="ga"] .question-chips .chip { font-size: .82rem; font-weight: 500; }
+:root[data-look="ga"] body .composer-wrap :is(.composer-mention, .composer-input) { font-size: 1rem; }
+:root[data-look="ga"] body .composer-wrap .composer-row .icon { width: 22px; height: 22px; }
+:root[data-look="ga"] .room-action-summary { font-size: 1rem; font-weight: 700; }
+:root[data-look="ga"] .room-action-title, :root[data-look="ga"] .room-action-meta { font-size: .84rem; }
+@media (min-width: 961px) { :root[data-look="ga"] .room-workspace[data-sidebar="open"] { grid-template-columns: 304px minmax(0, 1fr); --page-left: 304px; } }
+@media (max-width: 960px) {
+  :root[data-look="ga"] .face-row .face { width: 50px; height: 50px; }
+  :root[data-look="ga"] .face-row-item { min-width: 68px; font-size: .95rem; font-weight: 700; }
+  :root[data-look="ga"] .face-row-close { position: relative; min-width: 44px; }
+  :root[data-look="ga"] .face-row-close .face { background: none; }
+  :root[data-look="ga"] .face-row-close > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :root[data-look="ga"][data-chat-skin="arsen"] #messages-scroll-box .msg-row, :root[data-look="ga"] .work-line { gap: 10px; }
+  :root[data-look="ga"] .space-slot [data-open-spaces] .space-long { display: inline; }
+  :root[data-look="ga"] .space-slot .space-button { gap: 6px; }
+  :root[data-look="ga"] :is(.chat-pane, .guest-shell) > .pane-topbar .pane-title:not(#x) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.2rem; }
+  :root[data-look="ga"] .space-button .room-picture { width: 46px; height: 34px; }
+}

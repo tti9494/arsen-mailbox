@@ -154,16 +154,21 @@ export async function createStudio(canvas, overlay, activate, scene = {}) {
   const art = new Image();
   art.src = new URL('./portraits-3cd12cae.webp', import.meta.url).href;
   await art.decode();
-  const room = buildOffice(scene), count = room.length / 10;
-  const seated = Object.values(samples).map(({slot}) => ({slot, mesh:buildOffice(scene,slot)}));
-  const data = new Float32Array(room.length + seated.reduce((n,part)=>n+part.mesh.length,0));
-  data.set(room);
-  let offset = room.length;
-  for (const part of seated) {
-    part.first = offset / 10;
-    data.set(part.mesh,offset);
-    offset += part.mesh.length;
+  let count, seated, data;
+  function build() {
+    const room = buildOffice(scene);
+    count = room.length / 10;
+    seated = Object.values(samples).map(({slot}) => ({slot, mesh:buildOffice(scene,slot)}));
+    data = new Float32Array(room.length + seated.reduce((n,part)=>n+part.mesh.length,0));
+    data.set(room);
+    let offset = room.length;
+    for (const part of seated) {
+      part.first = offset / 10;
+      data.set(part.mesh,offset);
+      offset += part.mesh.length;
+    }
   }
+  build();
   const sun = cameraMatrix(0, 0, 0, -118, 55, 18, 17).m;
   const media=seatClips(gl);
   let gpu, current, frame = 0, timer=0, started=performance.now(), run=-1, overlays="", inView=true;
@@ -174,6 +179,7 @@ export async function createStudio(canvas, overlay, activate, scene = {}) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     let buffer = gl.createBuffer();
+    const shapes = buffer;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     [3, 3, 3, 1].forEach((size, i) => {
@@ -261,7 +267,12 @@ export async function createStudio(canvas, overlay, activate, scene = {}) {
     params(gl.LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    return { mesh, actor, vao, billboard, atlas, shadow, heights, lighting };
+    function reload() {
+      gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      lastBounds = '';
+    }
+    return { mesh, actor, vao, billboard, atlas, shadow, heights, lighting, reload };
   }
   gpu = initialize();
   function draw() {
@@ -556,6 +567,13 @@ export async function createStudio(canvas, overlay, activate, scene = {}) {
   seen.observe(canvas);document.addEventListener("visibilitychange",visibility);
   return {
     render,
+    /** 같은 캔버스에서 색, 조명, 소품만 바꿔 다시 그린다(꾸미기 미리보기). */
+    setScene(next) {
+      scene = next;
+      build();
+      gpu.reload();
+      if (current) render(current);
+    },
     dispose() {
       current = null;
       resize.disconnect(); seen.disconnect();document.removeEventListener("visibilitychange",visibility);clearTimeout(timer);media.dispose();

@@ -19,7 +19,8 @@ export function loadOwnerWorkspace(id, membersDefault) {
     active: typeof prefs.active === "string" ? prefs.active : "",
     memberShare: Number.isFinite(prefs.memberShare) ? Math.max(35, Math.min(65, prefs.memberShare)) : 50,
     roomListOpen: prefs.roomListOpen !== false,
-    sidebarOpen: prefs.sidebarOpen !== false,
+    // 예전에 접어 둔 사람은 좁은 띠를 보고 있었으므로 얼굴만 보이는 상태로 잇는다.
+    sidebar: ["open", "rail", "hidden"].includes(prefs.sidebar) ? prefs.sidebar : prefs.sidebarOpen === false ? "rail" : "open",
     membersOpen: typeof prefs.membersOpen === "boolean" ? prefs.membersOpen : membersDefault,
     groups: { open: prefs.groups?.open !== false, archive: prefs.groups?.archive === true },
     views: new Map(Object.entries(views).filter(([, view]) =>
@@ -29,8 +30,8 @@ export function loadOwnerWorkspace(id, membersDefault) {
 }
 
 export function saveOwnerLayout(workspace) {
-  const { id, archived, active, roomListOpen, sidebarOpen, membersOpen, memberShare, groups } = workspace;
-  write("localStorage", layoutKey(id), { archived: [...archived], active, roomListOpen, sidebarOpen, membersOpen, memberShare, groups });
+  const { id, archived, active, roomListOpen, sidebar, membersOpen, memberShare, groups } = workspace;
+  write("localStorage", layoutKey(id), { archived: [...archived], active, roomListOpen, sidebar, membersOpen, memberShare, groups });
 }
 
 export function saveOwnerRoomViews(workspace) {

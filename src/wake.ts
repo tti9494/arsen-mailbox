@@ -75,6 +75,28 @@ export function extractPickleMentionTarget(text: string): "피클-노트20" | "�
   return match[1].toLowerCase() === "피클-노트20" ? "피클-노트20" : "피클";
 }
 
+/** which phone Pickle an owner post calls, given the names in the room. "@피클 2" belongs to the
+ * participant named "피클 2". In a room whose Pickles all have longer names a bare "@피클" is not the phone's Pickle,
+ * unless the phone itself ("피클-노트20") is there.
+ * "pickle" and "피클" are one word here, and a run of spaces counts as one. */
+export function pickleCalled(text: string, names: string[]): "피클-노트20" | "피클" | null {
+  const plain = (value: string) => value.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ").replace(/^pickle(?![a-z])/, "피클");
+  const known = names.map(plain);
+  const others = known.filter((name) => !["피클", "피클-노트20"].includes(name));
+  let rest = text.normalize("NFC");
+  for (;;) {
+    const match = PICKLE_MENTION_RE.exec(rest);
+    if (!match) return null;
+    const called = plain(rest.slice(rest.indexOf("@", match.index) + 1));
+    const another = others.some((name) => name.startsWith(plain(match[1])) && called.startsWith(name) &&
+      !/^[\p{L}\p{N}_]/u.test(called.slice(name.length).replace(/^(?:님(?:에게|한테|께)?|에게|한테|께|아|야|이랑|하고|와|과|랑|도)(?![\p{L}\p{N}_])/u, "")));
+    const target = match[1].toLowerCase() === "피클-노트20" ? "피클-노트20" : "피클";
+    const longerOnly = target === "피클" && !known.includes("피클") && !known.includes("피클-노트20") && others.some((name) => /^피클[\s\d_-]/.test(name));
+    if (!another && !longerOnly) return target;
+    rest = rest.slice(match.index + match[0].length);
+  }
+}
+
 export function mentionsPickle(text: string): boolean {
   return extractPickleMentionTarget(text) !== null;
 }
@@ -190,7 +212,10 @@ export async function onOwnerPostCreated(
   // Condition 2: Must be room owner (prevent loops from assistants/guests/system posts).
   if (!input.isOwner) return { action: "ignored" };
   // Condition 3: Must mention @피클-노트20, @피클, or @pickle at word/punctuation boundary.
-  const mentionTarget = extractPickleMentionTarget(input.body);
+  if (!extractPickleMentionTarget(input.body)) return { action: "ignored" };
+  const roster = await env.DB.prepare("SELECT name FROM participants WHERE room_id = ? AND revoked = 0")
+    .bind(input.roomId).all<{ name: string }>();
+  const mentionTarget = pickleCalled(input.body, roster.results.map((p) => p.name));
   if (!mentionTarget) return { action: "ignored" };
 
   // Condition 4 (Rule 7): Exclude webhook assistants matching the targeted pickle participant name.

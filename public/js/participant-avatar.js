@@ -40,7 +40,8 @@ function rasterFrame(bytes) {
   return null;
 }
 
-export async function avatarThumbnail(file) {
+/** 고른 사진을 지금의 크기·형식 기준으로 확인하고 그림으로 연다. 다 쓰면 close() 한다. */
+export async function openAvatarImage(file) {
   if (!file || file.size < 12 || file.size > 2 * 1024 * 1024) throw new Error("2MB 이하의 이미지를 선택하세요.");
   const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const ascii = (start, end) => String.fromCharCode(...header.slice(start, end));
@@ -51,26 +52,61 @@ export async function avatarThumbnail(file) {
   let bitmap;
   try { bitmap = await createImageBitmap(file); }
   catch { throw new Error("이 이미지를 읽을 수 없습니다."); }
-  try {
-    if (bitmap.width > 4096 || bitmap.height > 4096) throw new Error("가로와 세로는 각각 4096px 이하여야 합니다.");
-    const canvas = document.createElement("canvas");
-    canvas.width = 96;
-    canvas.height = 96;
-    const ctx = canvas.getContext("2d", { alpha: false });
-    if (!ctx) throw new Error("이 브라우저에서 작은 이미지를 만들 수 없습니다.");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, 96, 96);
-    const side = Math.min(bitmap.width, bitmap.height);
-    ctx.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, 96, 96);
-    for (const quality of [0.72, 0.45, 0.25]) {
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
-      if (blob?.type !== "image/webp") continue;
-      const frame = rasterFrame(new Uint8Array(await blob.arrayBuffer()));
-      if (frame && frame.length <= 8_192) return btoa(String.fromCharCode(...frame));
-    }
-    throw new Error("이 브라우저에서 저장 가능한 WebP 이미지를 만들 수 없습니다.");
-  } finally {
+  if (bitmap.width > 4096 || bitmap.height > 4096) {
     bitmap.close();
+    throw new Error("가로와 세로는 각각 4096px 이하여야 합니다.");
   }
+  return bitmap;
+}
+
+/** 점 자료만 다시 그려 저장하므로 원본 사진의 위치·기기 정보는 남지 않는다. */
+export async function encodeAvatar(canvas) {
+  for (const quality of [0.72, 0.45, 0.25]) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", quality));
+    if (blob?.type !== "image/webp") break; // 사파리는 WebP로 저장하지 못한다
+    const frame = rasterFrame(new Uint8Array(await blob.arrayBuffer()));
+    if (frame && frame.length <= 8_192) return btoa(String.fromCharCode(...frame));
+  }
+  const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  const file = losslessWebp(data, canvas.width, canvas.height, 8_192);
+  if (!file) throw new Error("이 사진은 작게 만들 수 없습니다. 다른 사진을 골라 주세요.");
+  return btoa(String.fromCharCode(...file));
+}
+
+export function avatarCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
+  if (!ctx) throw new Error("이 브라우저에서 작은 이미지를 만들 수 없습니다.");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 96, 96);
+  return { canvas, ctx };
+}
+
+const RING = ["#2F5D62", "#B4552D", "#5E5A8A", "#6F7A3E", "#985656", "#34598A", "#886B38"];
+/** 같은 종류의 두 번째부터 쓰는 얼굴: 같은 캐릭터에 다른 색 테두리와 번호. */
+export async function numberedAvatar(source, number) {
+  const { canvas, ctx } = avatarCanvas();
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  const color = RING[(number - 1) % RING.length];
+  ctx.drawImage(image, 0, 0, 96, 96);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 9;
+  ctx.beginPath();
+  ctx.arc(48, 48, 43.5, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(70, 72, 19, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 26px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(number), 70, 73);
+  return encodeAvatar(canvas);
 }
 import { el } from "./dom.js?v=2.3.0";
+import { losslessWebp } from "./webp-lossless.js";

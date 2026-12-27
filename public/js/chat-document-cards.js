@@ -86,5 +86,5 @@ export function buildDocumentButton(sheets, textarea) {
         el("button", { type: "submit", className: "btn btn-primary", text: "입력창에 추가" })));
       } });
     },
-  }, icon("attach", "icon-sm"));
+  }, icon("attach", "icon-sm"), "문서");
 }

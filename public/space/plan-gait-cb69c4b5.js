@@ -37,7 +37,7 @@ export function floorPlan(root, activate, mascot = createMascot()) {
       return;
     }
     if (!frame) { last = performance.now(); frame = requestAnimationFrame(tick); }
-    const { people, view, page, zoom, selected, speakers, theme, vertical } = state;
+    const { people, view, page, zoom, selected, speakers, theme, look, vertical } = state;
     const visible = people.filter(p => Math.floor(p.slot / 20) === page);
     const focus = seats[(people.find(p=>p.id===selected)?.slot || 0)%20];
     const area = zones.find(z=>z.id===view);
@@ -51,13 +51,13 @@ export function floorPlan(root, activate, mascot = createMascot()) {
       [width/2+(x-cx)*scale,height/2+(z-cz)*scale];
     // The meeting view seats everyone at the board table, so nobody is drawn walking there.
     scene = { point, scale, bounds, rotated, visible, selected, roaming: view !== "meeting" };
-    const src="/space/themes/"+(theme || "study")+".webp";
+    const src=look?.picture ?? "/space/themes/"+(theme || "study")+".webp"; // look: 내가 만든 공간
     if(art.getAttribute("src")!==src) art.src=src;
     const [mx,my]=point(0,0);
     Object.assign(art.style,{width:27*scale+"px",height:18*scale+"px",left:mx+"px",top:my+"px",
       transform:"translate(-50%,-50%) rotate("+(rotated?90:0)+"deg)"});
     const stageFor=id=>stageMark(state.activity?.(id).state);
-    const key=JSON.stringify([width,height,visible.map(p=>[p.id,p.name,p.slot,p.type,p.on,p.rawName,stageFor(p.id)]),view,page,zoom,selected,speakers,vertical,theme,mascot.avatar]);
+    const key=JSON.stringify([width,height,visible.map(p=>[p.id,p.name,p.slot,p.type,p.on,p.rawName,stageFor(p.id)]),view,page,zoom,selected,speakers,vertical,look?.key ?? theme,mascot.avatar]);
     if(key===fingerprint) return;
     fingerprint=key;
     const focusId=markers.contains(document.activeElement) && document.activeElement.dataset.target;
@@ -103,12 +103,14 @@ export function floorPlan(root, activate, mascot = createMascot()) {
 
   // The room's own records decide who is called back to a desk; the theme decides which floor is open.
   function follow() {
-    const { people, page, theme = "study", activity } = state;
+    const { people, page, theme = "study", look, activity } = state;
     const shown = people.filter(p => Math.floor(p.slot / 20) === page);
     sim.sync(shown.map(p => ({ id: p.id, slot: p.slot })));
     for (const p of shown) sim.setStatus(p.id, { on: p.on, state: activity?.(p.id).state || "unknown" });
-    if (theme === themed) return;
-    themed = theme;
+    const wanted = look?.key ?? theme;
+    if (wanted === themed) return;
+    themed = wanted;
+    if (look) { sim.setProps(look.props); mascot.clearRoute(); return; }
     fetch("/space/themes/" + encodeURIComponent(theme) + ".json", { credentials: "omit" })
       .then(r => r.ok ? r.json() : null)
       .then(data => { if (alive && data && themed === theme) { sim.setProps(data.props); mascot.clearRoute(); } })

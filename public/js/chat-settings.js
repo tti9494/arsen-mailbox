@@ -7,6 +7,9 @@ import { pushSettings } from "./push-device.js";
 import { roomAlertMode, setRoomAlertMode } from "./room-notifications.js";
 import { errorMessage, validateNameInput } from "./constants.js?v=2.3.0";
 import { appendNodes, buildAvatar, el, icon, installModalFocusTrap } from "./dom.js?v=2.3.0";
+import { LOOKS } from "./look.js";
+import { oldLook } from "./look-move.js";
+import { foldBox } from "./new-ui.js";
 import { applyTheme, getThemeMode, onThemeChange } from "./theme.js?v=2.3.0";
 
 const CHAT_PREFS_STORAGE_KEY = "arsen.mailbox.v2.chat_prefs";
@@ -59,6 +62,8 @@ const EXPORT_FORMATS = Object.freeze([
 ]);
 
 const DEFAULT_CHAT_PREFS = Object.freeze({
+  look: "ga",
+  spaceBeside: false,
   skin: "arsen",
   accent: "teal",
   fontSize: 15,
@@ -96,6 +101,8 @@ function normalizePrefs(raw) {
       : DEFAULT_CHAT_PREFS.browserNotify;
 
   return {
+    look: LOOKS.some((l) => l.id === src.look) ? src.look : DEFAULT_CHAT_PREFS.look,
+    spaceBeside: src.spaceBeside === true,
     skin,
     accent,
     fontSize,
@@ -180,6 +187,45 @@ function ensureInitialThemeSync() {
   }
 }
 
+const preferenceListeners = new Set();
+/** 표시 설정이 바뀔 때마다 부른다(3D 옆에 보기처럼 화면을 따로 맞춰야 하는 것). */
+export const onChatPreferences = (listener) => { preferenceListeners.add(listener); };
+/** 설정 화면 밖에서 하나만 바꾼다. */
+/** 테마 가·나·다 카드. 고르면 예전 대화창 색과 밝은 종이는 기본으로 돌아간다. 색이 겹치면 고른 테마가 보이지 않기 때문이다. */
+export function buildLookPicker(after) {
+  const picker = el("div", { className: "look-grid", role: "group", "aria-label": "테마 고르기" }, LOOKS.map((look) =>
+    el("button", { type: "button", className: "look-card", dataset: { lookOption: look.id }, onClick: () => {
+      if (getThemeMode() === "paper") applyTheme("light", true);
+      setChatPreference({ look: look.id, skin: "arsen", accent: "teal" });
+      picker.paint();
+      after?.();
+    } },
+      el("span", { className: "look-sample", "aria-hidden": "true" }, el("i"), el("i"), el("b")),
+      el("strong", { text: look.label }), el("small", { text: look.desc }))),
+    oldLook() ? el("button", { type: "button", className: "ui-link look-back", onClick: () => { restoreOldLook(); picker.paint(); after?.(); } }, "예전 모습으로") : null);
+  picker.paint = () => {
+    const prefs = getChatPreferences();
+    for (const card of picker.querySelectorAll(".look-card"))
+      card.setAttribute("aria-pressed", String(card.dataset.lookOption === prefs.look && prefs.skin === "arsen" && getThemeMode() !== "paper"));
+  };
+  picker.paint();
+  return picker;
+}
+
+/** 새 디자인으로 옮기기 전에 쓰던 색, 밝기, 옆 목록으로 돌아간다. 옆 목록은 화면이 기억하고 있어 신호로 알린다. */
+export function restoreOldLook() {
+  const old = oldLook();
+  if (!old) return;
+  applyTheme(old.theme ?? "dark", true);
+  setChatPreference({ look: "ga", skin: old.skin, accent: old.accent });
+  window.dispatchEvent(new CustomEvent("mailbox-old-look", { detail: old.sides ?? {} }));
+}
+
+export function setChatPreference(change) {
+  writeStoredPrefs({ ...readStoredPrefs(), ...change });
+  applyChatPreferences();
+}
+
 /** 저장된 대화창 스킨·서체·밀도·전송키 설정을 루트 문서와 입력 힌트에 반영한다 */
 export function applyChatPreferences() {
   ensureInitialThemeSync();
@@ -188,6 +234,7 @@ export function applyChatPreferences() {
 
   if (typeof document !== "undefined" && document.documentElement) {
     const root = document.documentElement;
+    root.dataset.look = prefs.look;
     root.dataset.chatSkin = prefs.skin;
     root.dataset.chatAccent = prefs.accent;
     root.dataset.chatFont = String(prefs.fontSize);
@@ -198,6 +245,7 @@ export function applyChatPreferences() {
 
   syncComposerHintInDom(prefs.sendKey);
   ensureComposerHintObserver();
+  for (const listener of preferenceListeners) listener();
   return { ...prefs, theme: getThemeMode() };
 }
 
@@ -525,13 +573,19 @@ export function openChatSettings(
           syncAllControls();
         },
       }, label)]));
+      const lookPicker = buildLookPicker(() => { prefs = getChatPreferences(); syncAllControls(); });
+      const besideToggle = el("input", { id: "chat-pref-beside", type: "checkbox", checked: prefs.spaceBeside, onChange: () => {
+        prefs = writeStoredPrefs({ ...prefs, spaceBeside: besideToggle.checked });
+        applyChatPreferences();
+      } });
       const themeButtons = new Map();
       const themeOptions = [
         { id: "system", label: "시스템", sub: "기기 설정 따름" },
         { id: "light", label: "라이트", sub: "밝은 화면" },
-        { id: "paper", label: "밝은 종이", sub: "종이색과 잉크색" },
         { id: "dark", label: "다크", sub: "어두운 화면" },
+        { id: "paper", label: "밝은 종이", sub: "예전 종이색과 잉크색" },
       ];
+      const oldColors = el("div", { className: "prefs-seg-grid" });
       const themeGrid = el("div", {
         className: "prefs-seg-grid",
         role: "group",
@@ -554,7 +608,7 @@ export function openChatSettings(
           el("span", { className: "prefs-option-sub", text: opt.sub }),
         );
         themeButtons.set(opt.id, btn);
-        themeGrid.appendChild(btn);
+        (opt.id === "paper" ? oldColors : themeGrid).appendChild(btn);
       }
 
       unsubscribeTheme = onThemeChange(() => {
@@ -948,8 +1002,10 @@ export function openChatSettings(
         previewBox.dataset.previewFont = String(prefs.fontSize);
         previewBox.dataset.previewLeading = prefs.lineHeight;
         previewBox.dataset.previewDensity = prefs.compact ? "compact" : "comfortable";
-        previewMetaLabel.textContent = `${skinMeta.label} · ${describeBrightnessLabel(themeMode)} · ${prefs.fontSize}px · ${describeLeadingLabel(prefs.lineHeight)}${prefs.compact ? " · 컴팩트" : ""}`;
+        previewMetaLabel.textContent = `${prefs.skin === "arsen" ? LOOKS.find((l) => l.id === prefs.look).label : skinMeta.label} · ${describeBrightnessLabel(themeMode)} · ${prefs.fontSize}px · ${describeLeadingLabel(prefs.lineHeight)}${prefs.compact ? " · 컴팩트" : ""}`;
 
+        lookPicker.paint();
+        besideToggle.checked = prefs.spaceBeside;
         for (const [id, card] of skinCards) {
           card.setAttribute("aria-pressed", String(id === prefs.skin));
         }
@@ -983,31 +1039,18 @@ export function openChatSettings(
         { className: "chat-settings-root" },
         jumpToPush,
         previewBox,
-        el(
-          "section",
-          { className: "chat-settings-section" },
-          el(
-            "div",
-            { className: "chat-settings-section-head" },
-            el("h3", { className: "chat-settings-section-title", text: `대화창 스킨 (${CHAT_SKINS.length}종)` }),
-          ),
-          el("p", {
-            className: "field-hint",
-            text: "스킨과 아래 화면 밝기는 서로 독립적으로 조합되어 이 브라우저에 기억됩니다.",
-          }),
-          skinGrid,
-        ),
-        el(
-          "section",
-          { className: "chat-settings-section" },
-          el(
-            "div",
-            { className: "chat-settings-section-head" },
-            el("h3", { className: "chat-settings-section-title", text: "화면 밝기" }),
-          ),
+        el("section", { className: "chat-settings-section" },
+          el("h3", { className: "chat-settings-section-title", text: "테마" }),
+          el("p", { className: "field-hint", text: "누르면 바로 바뀝니다. 색과 모양만 달라지고 단추 자리는 같습니다." }),
+          lookPicker,
+          el("h3", { className: "chat-settings-section-title", text: "밝기" }),
           themeGrid,
-          el("div", { className: "seg-group", role: "group", "aria-label": "강조색" }, [...accentButtons.values()]),
-        ),
+          el("label", { className: "check-row beside-row" }, besideToggle,
+            el("span", {}, "3D를 대화 옆에 늘 보기", el("small", { text: "넓은 화면에서만 나옵니다." }))),
+          foldBox("예전 대화창 색",
+            el("p", { className: "field-hint", text: "전에 쓰던 대화창 색입니다. 위에서 테마를 고르면 테마 색으로 바뀝니다." }),
+            skinGrid, oldColors,
+            el("div", { className: "seg-group", role: "group", "aria-label": "강조색" }, [...accentButtons.values()]))),
         el(
           "section",
           { className: "chat-settings-section" },
@@ -1064,7 +1107,7 @@ export function openChatSettings(
         ownerRenameSection,
         exportSection,
         canJumpSpaceSettings ? el("p", { className: "field-hint",
-          text: "이 화면은 대화 스킨·글자 크기를 다룹니다. 공간 열쇠·한도·삭제는 아래 ‘공간 열쇠·복구 설정 화면으로 이동’에서 바꿉니다." }) : null,
+          text: "이 화면은 테마와 글자 크기를 다룹니다. 공간 열쇠·한도·삭제는 아래 ‘공간 열쇠·복구 설정 화면으로 이동’에서 바꿉니다." }) : null,
         spaceKeyBridgeSection,
         el("div", { className: "chat-settings-footer" }, resetPrefsBtn, doneBtn),
       );

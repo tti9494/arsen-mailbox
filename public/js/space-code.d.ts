@@ -1,0 +1,21 @@
+export type SpaceCode = {
+  format: string; version: number; base: string; props: string; light: number[];
+  floor: Record<string, string>; back: string; palette: Record<string, string>;
+};
+export type SpaceCheck = { code: SpaceCode; error?: undefined } | { error: string; code?: undefined };
+export const SPACE_FORMAT: string;
+export const SPACE_VERSION: number;
+export const SPACE_CODE_MAX: number;
+export const SPACE_NAME_MAX: number;
+export const SPACE_LIMIT: number;
+export const PALETTE: Record<string, [string, string]>;
+export const FLOORS: Record<string, string>;
+export const PROPS: Record<string, string>;
+export const BASES: Record<string, string>;
+export const LIGHT: { min: number; max: number };
+export function codeFromTheme(base: string, theme: { palette?: Record<string, string>; light?: number[]; props?: string; swatch?: string[] }): SpaceCode;
+export function sceneFromCode(code: SpaceCode): { palette: Record<string, string>; floor: Record<string, string>; light: number[]; props: string; swatch: string[] };
+export function checkSpaceCode(input: unknown): SpaceCheck;
+export function readPastedSpace(text: string): SpaceCheck;
+export function spaceText(code: SpaceCode): string;
+export function spaceRequest(wish: string, example: SpaceCode): string;

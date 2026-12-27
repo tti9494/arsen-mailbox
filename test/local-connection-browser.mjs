@@ -31,7 +31,9 @@ const inSheet = value => page.waitForFunction(
   value => document.querySelector("#sheet-root .sheet-body")?.innerText.includes(value), value, { timeout: 10000 });
 const assertNoNull = async () => assert.equal(await page.evaluate(() =>
   /(^|\s)null(\s|$)|nullnull/.test(document.querySelector("#sheet-root .sheet-body").innerText)), false);
-const add = async () => { await click("초대"); await click("비서 추가"); await inSheet("종류 선택"); };
+// 방 도구 항목은 휴대폰 폭에서는 '전체 메뉴', PC 폭에서는 '방 도구' 안에 있다.
+const openTools = () => click(mcp ? "전체 메뉴" : "방 도구");
+const add = async () => { await openTools(); await click("초대"); await click("비서 추가"); await inSheet("종류 선택"); };
 const capture = async label => {
   await assertNoNull();
   const metrics = await page.evaluate(async () => {
@@ -56,8 +58,11 @@ const { identifier } = await page.cdp("Page.addScriptToEvaluateOnNewDocument", {
 ` });
 await page.goto(base + "/app/" + room + "/#k=" + owner);
 await page.cdp("Page.removeScriptToEvaluateOnNewDocument", { identifier });
-await click("이 이름으로 입장");
+await click("제 방으로 들어가기");
 await visible("#composer-textarea");
+// 새 소식 창이 뜨면 뒤의 단추가 눌리지 않는다.
+await new Promise(r => setTimeout(r, 1500));
+if (await page.evaluate(() => !!document.querySelector(".whats-new-actions .btn-primary"))) await page.click(".whats-new-actions .btn-primary");
 await page.waitForFunction(() => document.body.innerText.includes("이전 답변 기록"), undefined, { timeout: 52000 });
 assert.ok(await page.evaluate(() => document.body.innerText.includes("사용자가 대신 올림") &&
   ![...document.querySelectorAll("button")].some(button => /답 옮기기/.test(button.textContent + button.getAttribute("aria-label")))));
@@ -118,6 +123,7 @@ await api(root + "/messages", "POST", { reply_to: question.id, text: "연결 검
 await page.waitForFunction(() => document.body.innerText.includes("연결 검증 자동 응답입니다."), undefined, { timeout: 52000 });
 const openAssistant = async () => {
   if (mcp) {
+    await openTools();
     await click("참가자 시트 열기");
     await page.click(`#sheet-root .member-row:has([title="${name}"])`);
   } else {
@@ -175,6 +181,6 @@ await page.goto(base + "/community/guide");
 assert.ok(await page.evaluate(() => document.body.innerText.includes("로컬 MCP (stdio)") &&
   document.body.innerText.includes("연결 확인과 중지") && !document.body.innerText.includes("답 옮기기")));
 await page.goto(base + "/help.html");
-assert.ok(await page.evaluate(() => document.body.innerText.includes("읽기 요청이 실제 성공한 시각을 표시합니다") &&
+assert.ok(await page.evaluate(() => document.body.innerText.includes("최근 확인") &&
   !document.body.innerText.includes("답 옮기기")));
 console.log(`PASS ${width}px ${mcp ? "MCP scope" : "HTTP header"}: unsupported channels, form, round trip, OFF, duplicate and lost response`);

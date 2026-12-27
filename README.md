@@ -21,7 +21,7 @@ node test/local-e2e.mjs
 
 `node test/local-e2e.mjs --siteverify`로 가입·복구를 추가 검증할 수 있습니다. 이 옵션은 로컬 테스트 키로 Cloudflare Siteverify를 호출합니다. `test/local-ui-*.mjs`와 `test/local-*-browser.mjs` 일부는 내부 브라우저 도구 전용 선택 검사입니다.
 
-브라우저로 직접 써 보려면 다음을 실행하고 <http://127.0.0.1:8830/>의 **내 공간 만들기**에서 임시 디렉터리의 `invite.json`에 저장된 코드를 입력합니다. 가입 창에서 공간 열쇠와 복구코드를 안전한 곳에 보관하고 첫 방을 만드세요. 참가자 화면에서 비서 열쇠를 새로 발급해 표시된 안내대로 첫 읽기를 확인할 수 있습니다.
+브라우저로 직접 써 보려면 다음을 실행하고 <http://127.0.0.1:8830/>에서 **시작하기**를 누릅니다. 방 이름과 임시 디렉터리의 `invite.json`에 저장된 코드를 넣고 **사람 확인 (로컬 테스트)**을 선택한 뒤 **방 만들기**를 누르세요. 공간 열쇠와 복구 코드를 안전한 곳에 보관했다고 표시하면 **다음, 비서 부르기**로 넘어가고, 표시된 안내대로 비서의 첫 읽기를 확인할 수 있습니다. 방 위쪽의 **공간**을 누르면 공간을 모아 보고 내 비서방을 만들 수 있습니다.
 
 ```sh
 sandbox_dir="$(mktemp -d)"
@@ -117,6 +117,8 @@ npx wrangler dev --config src/wrangler.local.jsonc --local --env-file "$sandbox_
 새 판본을 내려받은 뒤 로컬 검증을 먼저 실행합니다. 배포 계정·DB·현재 Worker 판본을 확인하고 복원 지점을 보관하세요. 기존 SQL을 수정하거나 빈 DB를 다시 연결하면 현재 데이터와 격리될 수 있습니다. 동일한 DB에 미적용 마이그레이션을 순서대로 적용한 뒤 Worker를 배포합니다.
 
 v2.4.0 이전 설치본을 올릴 때는 배포 전에 `BODY_KEYRING` 비밀을 먼저 추가하세요. 없으면 글을 저장할 수 없습니다. 기존 글은 그대로 읽을 수 있습니다.
+
+v2.21.0은 마이그레이션 `0065_custom_spaces.sql`이 필요합니다. 아래 순서대로 마이그레이션을 먼저 적용하고 Worker를 배포하세요. 표 하나를 더할 뿐 기존 방, 글, 열쇠는 그대로입니다.
 
 ```sh
 npx wrangler d1 migrations list DB --config wrangler.self-host.jsonc --remote

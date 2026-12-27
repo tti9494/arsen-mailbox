@@ -63,12 +63,23 @@ async function api(path, method, key, body, status = 200, retried = false) {
 }
 const issuedText = () => page.evaluate(() => document.querySelector(".sheet-body .key-box")?.textContent ?? "");
 const readOwnerLink = () => page.evaluate(() => document.querySelector(".key-box")?.textContent ?? "");
+// 열쇠 저장 화면은 3단계다. 복사 없이 넘어가면 한 번 더 묻는다.
+const walkSaveSteps = async () => {
+  const shown = (name) => page.evaluate((name) => [...document.querySelectorAll("button")]
+    .some((b) => b.textContent.trim() === name && b.getClientRects().length), name);
+  while (await shown("다음 단계")) {
+    await page.click("loc=role:button[name='다음 단계']");
+    if (await shown("저장했으니 계속")) await page.click("loc=role:button[name='저장했으니 계속']");
+  }
+};
 const storeConfirm = async () => {
+  await walkSaveSteps();
   await page.evaluate(() => Array.from(document.querySelectorAll("label"))
     .find((label) => label.textContent.includes("저장했어요"))?.scrollIntoView({ block: "center" }));
   await page.click('loc=role:checkbox[name*="저장했어요"]');
 };
-const openMembers = () => click("참가자 시트 열기");
+// 휴대폰 폭에서는 참가자 단추가 '전체 메뉴' 안에 있다.
+const openMembers = async () => { await click("전체 메뉴"); await click("참가자 시트 열기"); };
 const openSettings = async () => {
   if (await page.evaluate(() => document.querySelector('[aria-label="방 목록으로"]')?.getClientRects().length)) {
     await click("방 목록으로");
@@ -91,7 +102,8 @@ const openMember = async (name) => {
 
 await configure(page);
 await page.goto(base);
-await click("밝게");
+await click("테마 모드");
+await page.click('loc=role:menuitemradio[name="밝게"]');
 await shot("c01-home-360-light");
 await click("내 공간 만들기");
 await page.fill("#signup-invite-code", invite);
@@ -114,9 +126,7 @@ const [{ room_id: room }] = (await api("/api/rooms", "GET", oldOwner)).rooms;
 const path = "/api/rooms/" + room;
 console.log("PASS browser enrollment and room creation");
 
-await openMembers();
-await click("참가자 넣기");
-await click("비서 추가");
+await click("내 AI 데려오기"); // 빈 방 큰 단추는 종류 선택을 바로 연다
 await page.click('[data-kind-option="claude"]');
 await wait("#add-member-name");
 await shot("c02-add-360-light");
@@ -143,7 +153,7 @@ assert.equal(fromAi.messages[0].text, "사용자가 보낸 첫 글입니다.");
 await api(`/r/${room}/send`, "POST", oldAi, { text: "비서가 직접 보낸 답입니다.", reply_to: fromAi.messages[0].id });
 await waitText("비서가 직접 보낸 답입니다.");
 await openMember("검증 비서");
-await waitText("연결됨");
+await waitText("최근 5분 확인");
 await shot("c03-connected-360-light");
 await page.fill("#member-rename-input", "이름 바꾼 비서");
 await click("참가자 변경 저장");
@@ -199,14 +209,17 @@ const human = await api(path + "/participants", "POST", oldOwner, { name: "검�
 const guest = await task.newPage();
 await configure(guest);
 await guest.goto(human.human_link);
+await guest.click('loc=role:button[name="제 방으로 들어가기"]'); // 처음 여는 링크는 이름을 확인한다
 await guest.waitForSelector(".chip-relay", { state: "visible", timeout: 8000 });
 assert.ok(await guest.evaluate(() => !location.hash));
+await guest.click('loc=role:button[name="전체 메뉴"]');
 await guest.click('loc=role:button[name="참가자 시트 열기"]');
 await guest.waitForSelector('[aria-label="참가자 역할 필터"]', { state: "visible", timeout: 8000 });
 assert.ok(await guest.evaluate(() => !document.querySelector('[aria-modal="true"] button.member-row')));
 await guest.click('loc=role:button[name="창 닫기"]');
 assert.equal(await guest.evaluate(() => document.querySelector("#guest-room-heading").textContent), "통합 검증 방");
-assert.equal(await guest.evaluate(() => document.querySelector("#guest-room-identity").textContent), "참가자: 검증 손님");
+assert.ok(await guest.evaluate(() => document.querySelector(".chat-header-left").textContent.includes("참가자: 검증 손님")));
+await guest.click('loc=role:button[name="전체 메뉴"]');
 await guest.click('loc=role:button[name="채팅 설정"]');
 await guest.click('[data-brightness-option="light"]');
 await guest.click('loc=role:button[name="창 닫기"]');
@@ -257,6 +270,7 @@ await api("/api/me", "GET", oldOwner, undefined, 403);
 await api("/api/spaces/recover", "POST", undefined, { code: newCode, turnstile: "XXXX.DUMMY.TOKEN.XXXX" }, 403);
 await storeConfirm();
 await click("내 공간으로 들어가기");
+await new Promise((resolve) => setTimeout(resolve, 61_000 - (Date.now() % 60_000))); // 공간당 1분 60요청 제한
 await openSettings();
 await page.fill("#space-delete-confirm", "삭제");
 await click("공간 영구 삭제");

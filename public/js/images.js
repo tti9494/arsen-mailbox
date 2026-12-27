@@ -66,7 +66,7 @@ export function createImagePicker(textarea, { available, active, getDraft, setDr
   const add = el("button", {
     type: "button", className: "btn composer-add-image", "aria-label": LEAD, title: LEAD,
     onClick: () => input.click(),
-  }, icon("plus", "icon-sm"));
+  }, icon("plus", "icon-sm"), "사진");
   const bar = el("div", { className: "image-draft", hidden: true });
   const status = el("p", { className: "composer-feedback", role: "status", hidden: true });
   let serial = 0;

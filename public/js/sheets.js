@@ -22,7 +22,9 @@ import {
   validateIntervalMinutesInput,
   validateNameInput,
 } from "./constants.js?v=room-quota-1";
-import { AVATAR_PRESETS, PARTICIPANT_FILTERS, avatarThumbnail, participantNotes, participantRole, participantRoleLabel } from "./participant-avatar.js?v=2.3.0";
+import { chips, copyText, foldBox, josa, linkRow, switchRow } from "./new-ui.js";
+import { openProfileSheet } from "./avatar-editor.js";
+import { PARTICIPANT_FILTERS, participantNotes, participantRole, participantRoleLabel } from "./participant-avatar.js?v=2.3.0";
 import {
   appendNodes,
   buildAvatar,
@@ -102,13 +104,28 @@ export function serverParticipantStatus(p) {
 export function createSheetManager(sheetRoot) {
   let activeCleanup = null;
   let lastTrigger = null;
+  // 화면을 한 장씩 넘긴다: 화면에서 화면을 열면 쌓아 두고, 뒤로는 바로 앞 화면을 다시 그린다.
+  let pages = [];
+  let leftover = false; // 화면 단추로 닫은 뒤 브라우저 기록에 남은 한 칸
+
+  // 옆 목록이 보이면 그 오른쪽만 덮는다.
+  function place() {
+    const side = document.getElementById("rooms-sidebar");
+    const edge = side && !side.closest("dialog") ? Math.max(0, side.getBoundingClientRect().right) : 0;
+    sheetRoot.style.setProperty("--page-left", `${edge}px`);
+  }
+  window.addEventListener("resize", () => { if (sheetRoot.childElementCount) requestAnimationFrame(place); });
+
+  function dispose() {
+    const fn = activeCleanup;
+    activeCleanup = null;
+    fn?.();
+  }
 
   function closeSheet() {
-    if (activeCleanup) {
-      const fn = activeCleanup;
-      activeCleanup = null;
-      fn();
-    }
+    if (pages.length) leftover = true;
+    pages = [];
+    dispose();
     clearNode(sheetRoot);
     // 개편 3차(F19): 하위 화면을 열 때 방 도구·메뉴가 접히므로, 연 단추가 숨어 있으면
     // 그 자리로 돌아가지 않고 메뉴·방 도구 단추(대화 화면)로 초점을 옮긴다.
@@ -120,25 +137,50 @@ export function createSheetManager(sheetRoot) {
     lastTrigger = null;
   }
 
-  function openSheet({ title, trigger = null, buildBody, onDispose = null, initialFocus = null }) {
-    if (activeCleanup) {
-      const prev = activeCleanup;
-      activeCleanup = null;
-      prev();
+  function back() {
+    if (pages.at(-1)?.onBack?.()) return;
+    pages.pop();
+    const previous = pages.pop();
+    if (previous) openSheet(previous);
+    else { leftover = true; closeSheet(); }
+  }
+
+  window.addEventListener("popstate", (event) => {
+    if (sheetRoot.childElementCount) {
+      event.stopImmediatePropagation();
+      back();
+      if (!sheetRoot.childElementCount) leftover = false;
+      else if (!window.history.state?.sheet) window.history.pushState({ sheet: true }, "");
+    } else if (leftover || event.state?.sheet) {
+      event.stopImmediatePropagation();
+      leftover = false;
+      window.history.back();
     }
-    lastTrigger = trigger || document.activeElement;
+  });
+  // 옆 목록은 화면이 열려 있어도 보인다. 거기서 다른 곳을 누르면 열린 화면은 닫는다.
+  document.addEventListener("click", (event) => {
+    if (sheetRoot.childElementCount && event.target.closest?.(".rooms-pane") && event.target.closest("button, a, summary")) closeSheet();
+  }, true);
+
+  /** onBack: 여러 단계인 화면이 뒤로를 스스로 처리했으면 true를 돌려준다. */
+  function openSheet(page) {
+    const { title, trigger = null, buildBody, onDispose = null, initialFocus = null } = page;
+    dispose();
+    if (pages.at(-1)?.title === title) pages.pop();
+    if (!pages.length) {
+      lastTrigger = trigger || document.activeElement;
+      if (!window.history.state?.sheet) window.history.pushState({ sheet: true }, "");
+      leftover = false;
+    }
+    pages.push(page);
     clearNode(sheetRoot);
+    place();
 
     const titleId = "active-sheet-title";
     const closeBtn = el(
       "button",
-      {
-        type: "button",
-        className: "icon-btn",
-        "aria-label": "창 닫기",
-        onClick: () => closeSheet(),
-      },
-      icon("close"),
+      { type: "button", className: "icon-btn sheet-back", "aria-label": "뒤로", onClick: back },
+      icon("chevronDown"),
     );
 
     const bodyBox = el("div", { className: "sheet-body" });
@@ -150,31 +192,20 @@ export function createSheetManager(sheetRoot) {
         "aria-modal": "true",
         "aria-labelledby": titleId,
       },
-      el("div", { className: "sheet-handle", "aria-hidden": "true" }),
       el(
         "div",
         { className: "sheet-header" },
-        el("h2", { id: titleId, className: "pane-title", text: title }),
         closeBtn,
+        el("h2", { id: titleId, className: "pane-title", text: title }),
       ),
       bodyBox,
     );
-
-    const backdrop = el(
-      "div",
-      {
-        className: "sheet-backdrop",
-        onClick: (e) => {
-          if (e.target === backdrop) closeSheet();
-        },
-      },
-      panel,
-    );
+    const backdrop = el("div", { className: "sheet-backdrop" }, panel);
 
     const onKeyDown = (e) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) {
         e.preventDefault();
-        closeSheet();
+        back();
       }
     };
     document.addEventListener("keydown", onKeyDown);
@@ -189,11 +220,11 @@ export function createSheetManager(sheetRoot) {
       if (backdrop.parentNode === sheetRoot) closeSheet();
     });
 
-    const firstInput = bodyBox.querySelector(initialFocus || "input:not([disabled]), textarea:not([disabled]), button:not([disabled])");
-    (firstInput || closeBtn).focus({ preventScroll: true });
+    const firstInput = initialFocus && bodyBox.querySelector(initialFocus);
+    (firstInput || bodyBox.querySelector("h1[tabindex]") || closeBtn).focus({ preventScroll: true });
   }
 
-  return { openSheet, closeSheet };
+  return { openSheet, closeSheet, back };
 }
 
 /** 2단계 확인 버튼 도우미 (브라우저 기본 confirm 대신 안전한 5초 재확인) */
@@ -343,7 +374,7 @@ function buildIntervalControl({ selectId, customInputId, initialMinutes = DEFAUL
 /** 1회성 연결 문구·초대 링크·하크 안내 표시 뷰 (닫으면 클로저 변수 즉시 null 처리) */
 function renderOnceCredentialView(
   bodyBox,
-  { participantName, kind, delivery, rawText, issuedKey, onDone, nextLabel },
+  { participantName, kind, delivery, rawText, issuedKey, onDone, nextLabel, onCopied },
 ) {
   let secretText = String(rawText || "");
   let keyToCopy = kind === "assistant" && isValidParticipantKey(issuedKey) ? issuedKey : "";
@@ -361,10 +392,11 @@ function renderOnceCredentialView(
       className: "btn btn-primary btn-block",
       onClick: async () => {
         if (!secretText) return;
-        try {
-          await navigator.clipboard.writeText(secretText);
+        const copied = secretText;
+        if (await copyText(copied)) {
+          if (kind === "assistant") onCopied?.(copied);
           statusLine.textContent = "클립보드에 복사했습니다.";
-        } catch {
+        } else {
           statusLine.textContent = "자동 복사가 제한되었습니다. 아래 상자의 문구를 길게 눌러 직접 복사하세요.";
         }
       },
@@ -377,12 +409,9 @@ function renderOnceCredentialView(
     type: "button", className: "btn btn-block",
     onClick: async () => {
       if (!keyToCopy) return;
-      try {
-        await navigator.clipboard.writeText(keyToCopy);
-        statusLine.textContent = "참가자 열쇠만 복사했습니다. 연결 도구의 열쇠 입력란에 붙여 넣으세요.";
-      } catch {
-        statusLine.textContent = "열쇠를 복사하지 못했습니다. 클립보드 권한을 확인해 주세요.";
-      }
+      statusLine.textContent = await copyText(keyToCopy)
+        ? "참가자 열쇠만 복사했습니다. 연결 도구의 열쇠 입력란에 붙여 넣으세요."
+        : "열쇠를 복사하지 못했습니다. 클립보드 권한을 확인해 주세요.";
     },
   }, icon("copy", "icon-sm"), "열쇠만 복사") : null;
 
@@ -443,9 +472,9 @@ function profileFields(prefix, p = {}) {
   return {
     element: el("div", { className: "field" },
       el("label", { for: prefix + "-device", text: "장비 (선택)" }),
-      el("div", { className: "profile-device-options" },
+      el("div", { className: "profile-device-options ui-chips" },
         ...DEVICE_CHOICES.map((label) => el("button", {
-          type: "button", className: "chip", onClick: () => { device.value = label; },
+          type: "button", className: "ui-chip", onClick: () => { device.value = label; },
         }, label))),
       device,
       el("label", { for: prefix + "-role-note", text: "업무 메모 (선택)" }), role),
@@ -464,12 +493,13 @@ const connectionChannels = [
 export function openAddParticipantSheet(sheets, {
   roomName, trigger, participantsByRoom, messages, initialKind, onSubmitParticipant,
   assistantDefaults, onLoadConnections, onRememberDefault, onAfterChange, onCheckConnection, onWriteProbe, assistantApi,
+  onInviteCopied,
 }) {
   const human = initialKind === "human";
   const creationId = human ? null : crypto.randomUUID();
   let disposeSecret, disposeApi;
   sheets.openSheet({
-    title: human ? "한 사람 전용 링크" : "비서 추가",
+    title: human ? "한 사람 전용 링크" : "개발자용 연결 설정",
     trigger,
     onDispose: () => { disposeSecret?.(); disposeApi?.(); },
     buildBody: (bodyBox, closeSheet) => {
@@ -657,6 +687,7 @@ export function openAddParticipantSheet(sheets, {
               participantName: name.value.trim(), kind: kind.kind, delivery,
               rawText: result.connection_text || result.assistant_text || result.human_link, issuedKey: result.key,
               onDone: human ? closeSheet : show, nextLabel: human ? undefined : "연결 확인",
+              onCopied: (text) => onInviteCopied?.(result.participant_id, name.value.trim(), text),
             });
           } catch (failure) {
             error.textContent = failure?.code === "quota" ? "이 방의 참가자 자리가 가득 찼습니다." :
@@ -687,7 +718,7 @@ export function openAddParticipantSheet(sheets, {
 }
 
 /** 재발급은 기존 전달 방식을 먼저 선택하고 확인 주기를 보존합니다. */
-export function openReissueSheet(sheets, { participant, trigger, onReissue, onAfterChange }) {
+export function openReissueSheet(sheets, { participant, trigger, onReissue, onAfterChange, onInviteCopied }) {
   let disposeSecret = null;
   const meta = kindMeta(participant);
   const preservedInterval = resolveIntervalMinutes(participant);
@@ -761,6 +792,10 @@ export function openReissueSheet(sheets, { participant, trigger, onReissue, onAf
                 delivery: useDelivery,
                 rawText: text,
                 onDone: () => closeSheet(),
+                onCopied: (copied) => {
+                  if (res.assistant_enabled !== 0 && res.assistant_enabled !== false)
+                    onInviteCopied?.(participant.participant_id, participant.name, copied);
+                },
               });
               if (res.assistant_enabled === 0 || res.assistant_enabled === false) {
                 bodyBox.prepend(el("p", { className: "banner banner-warn", role: "status", text: offNote }));
@@ -807,7 +842,8 @@ export function openReissueSheet(sheets, { participant, trigger, onReissue, onAf
   });
 }
 
-/** 화면 7: 참가자 상세 시트 (상태 3단계 · 확인 주기/최근 확인/다음 확인 · 주기 수정 · 이름 바꾸기 · 재발급 · 끊기) */
+/** 화면 7: 참가자 한 명의 설정. 비서는 자주 바꾸는 것부터, 드물게 쓰는 것은 접어 둔다. */
+const FAST_OFF = "arsen-mailbox-fast-off."; // 대화 중 자주 확인을 끈 비서. 비서에게 알릴 문구에만 쓰는 이 기기의 기억이다.
 export function openParticipantDetailSheet(
   sheets,
   {
@@ -822,22 +858,32 @@ export function openParticipantDetailSheet(
     onCheckConnection,
     onWriteProbe,
     onAfterChange,
+    onInviteCopied,
+    onReconnect,
   },
 ) {
   const meta = kindMeta(participant);
   const st = serverParticipantStatus(participant);
   const isAssistant = participant.kind === "assistant" && !participant.is_owner;
+  const shownName = participant.displayName ?? participant.name;
 
   sheets.openSheet({
-    title: participant.nameSuffix ? `참가자 상세 · ${participant.displayName}` : "참가자 상세",
+    title: isAssistant ? "비서 설정" : "참가자",
     trigger,
     buildBody: (bodyBox, closeSheet) => {
+      const paused = assistantPaused(participant);
+      const working = isAssistant && !paused && !participant.revoked && !meta.manualRelayOnly;
+      const scheduled = working && !participant.byok;
       const statusNotice = el("p", { className: "field-hint", role: "status", "aria-live": "polite" });
+      const summary = describeAssistantSchedule(participant);
+      const update = async (changes) => {
+        await onUpdateParticipant(participant.participant_id, changes);
+        void onAfterChange?.();
+      };
 
       const statusChipNode =
         !participant.statusLabel && st.stage === 3 && st.lastSec !== null
           ? el("span", {
-              className: st.chipClass,
               text: st.chipText,
               dataset: {
                 liveSchedule: "chip",
@@ -846,109 +892,17 @@ export function openParticipantDetailSheet(
                 manualRelay: meta.manualRelayOnly ? "1" : "0",
               },
             })
-          : el("span", { className: st.chipClass, text: participant.statusLabel ?? st.chipText });
+          : el("span", { text: participant.statusLabel ?? st.chipText });
+      const header = el("div", { className: "ui-who" },
+        buildAvatar(participant.name, meta.id, "avatar-xl", participant),
+        el("div", null, el("h1", { tabindex: "-1", text: shownName }),
+          el("p", { className: "field-hint" }, statusChipNode,
+            scheduled && st.lastSec !== null ? [" · 다음 확인 ", buildLiveScheduleNode(participant, "next", "ui-next")] : null)));
 
-      const headerCard = el(
-        "div",
-        { className: "action-row" },
-        buildAvatar(participant.name, meta.id, "avatar-lg", participant),
-        el(
-          "div",
-          null,
-          el(
-            "div",
-            { className: "action-row" },
-            el("h3", { text: participant.displayName ?? participant.name }),
-            el("span", { className: "chip", text: meta.label }),
-            statusChipNode,
-          ),
-          el("p", { className: "field-hint", text: st.detailText }),
-        ),
-      );
-
-      // 서버 제공 상태 3단계 표시 트랙 (추측 없음)
-      const stageTrack = el(
-        "div",
-        { className: "stage-steps", "aria-label": "연결 단계" },
-        el(
-          "div",
-          { className: `stage-step${st.stage === 1 ? " is-active" : ""}` },
-          "① 문구 만듦",
-        ),
-        el(
-          "div",
-          { className: `stage-step${st.stage === 2 ? " is-active" : ""}` },
-          "② 읽기 확인",
-        ),
-        el(
-          "div",
-          {
-            className: `stage-step${st.stage === 3 ? " is-active" : ""}`,
-            text: st.stage === 3 ? `③ ${st.chipText}` : "③ 최근 확인",
-          },
-        ),
-      );
-
-      const summary = describeAssistantSchedule(participant);
-      const interval = isAssistant ? buildIntervalControl({
-        selectId: "detail-member-interval", customInputId: "detail-member-interval-custom",
-        initialMinutes: summary.intervalMin,
-      }) : null;
-      const name = el("input", { id: "member-rename-input", className: "input", maxlength: "32",
-        value: participant.name, autocomplete: "off" });
-      const profiles = profileFields("detail-member", participant);
-      const kindSelect = isAssistant ? el("select", { id: "member-ai-type", className: "select" },
-        ...PARTICIPANT_KINDS.filter((k) => k.kind === "assistant")
-          .map((k) => el("option", { value: k.ai_type, text: k.label }))) : null;
-      if (kindSelect) kindSelect.value = participant.ai_type || "other";
-      const harkNotice = el("p", { className: "field-hint",
-        text: "하크의 우편함 자동 연결 경로는 확인되지 않았습니다.",
-        hidden: kindSelect?.value !== "hark" });
-      kindSelect?.addEventListener("change", () => { harkNotice.hidden = kindSelect.value !== "hark"; });
-      const preset = el("select", { id: "member-avatar-preset", className: "select" },
-        el("option", { value: "keep", text: "현재 이미지 유지" }),
-        el("option", { value: "default", text: "기본 이미지로 복귀" }),
-        ...AVATAR_PRESETS.map((id) => el("option", { value: id, text: kindMeta({kind:"assistant",ai_type:id}).label })),
-      );
-      const file = el("input", { id: "member-avatar-file", type: "file", className: "input", accept: "image/png,image/jpeg,image/webp" });
-      preset.addEventListener("change", () => { file.value = ""; });
-      const save = el("button", { type: "submit", className: "btn btn-primary" }, "참가자 변경 저장");
-      const editForm = el("form", { className: "field", onSubmit: async (event) => {
-        event.preventDefault();
-        if (save.disabled) return;
-        const err = validateNameInput(name.value);
-        const check = interval?.validate();
-        if (err || check?.error) {
-          statusNotice.textContent = err || check.error;
-          return;
-        }
-        save.disabled = true;
-        try {
-          const changes = { name: name.value.trim(), ...profiles.values() };
-          if (kindSelect) changes.ai_type = kindSelect.value;
-          if (check) changes.interval_minutes = check.minutes;
-          if (!participant.revoked && file.files?.length) changes.avatar_webp = await avatarThumbnail(file.files[0]);
-          else if (!participant.revoked && preset.value !== "keep") changes.avatar_preset = preset.value === "default" ? null : preset.value;
-          await onUpdateParticipant(participant.participant_id, changes);
-          closeSheet();
-          void onAfterChange?.();
-        } catch (error) {
-          statusNotice.textContent = error?.code ? errorMessage(error) : error.message;
-        } finally { save.disabled = false; }
-      } },
-        el("label", { for: "member-rename-input", text: "표시 이름" }), name,
-        kindSelect ? el("label", { for: "member-ai-type", text: "비서 종류" }) : null,
-        kindSelect, harkNotice,
-        interval ? el("label", { for: "detail-member-interval", text: "확인 주기" }) : null, interval?.element,
-        !participant.revoked ? el("label", { for: "member-avatar-preset", text: "참가자 이미지" }) : null,
-        !participant.revoked ? preset : null,
-        !participant.revoked ? el("label", { for: "member-avatar-file", text: "사용자 이미지 (선택)" }) : null,
-        !participant.revoked ? file : null, profiles.element, save,
-      );
-      const paused = assistantPaused(participant);
-      const toggle = isAssistant && !participant.revoked ? el("button", {
-        type: "button", className: "btn btn-block", role: "switch",
-        "aria-label": "이 방에서 비서 접근", "aria-checked": String(!paused),
+      const toggle = isAssistant && !participant.revoked ? switchRow({
+        title: "이 방에서 쓰기", "aria-label": "이 방에서 비서 접근", on: !paused,
+        sub: paused ? `꺼져 있습니다. 켜면 ${josa(shownName, "이", "가")} 다시 읽고 답합니다.`
+          : "끄면 이 방의 글을 읽지도 쓰지도 못합니다. 연결은 남아 있습니다.",
         onClick: async () => {
           if (toggle.disabled) return;
           toggle.disabled = true;
@@ -960,63 +914,150 @@ export function openParticipantDetailSheet(
             statusNotice.textContent = errorMessage(error);
           } finally { toggle.disabled = false; }
         },
-      }, paused ? "비서 접근 꺼짐 · 켜기" : "비서 접근 켜짐 · 끄기") : null;
-      const observed = isAssistant && !paused && !meta.manualRelayOnly ? el("div", { className: "schedule-summary-grid" },
-        el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "설정 주기" }),
-          el("span", { className: "schedule-stat-val", text: summary.intervalLabel })),
-        el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "최근 확인 (서버 관측)" }),
-          buildLiveScheduleNode(participant, "last", "schedule-stat-val")),
-        el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "다음 확인 예정" }),
-          buildLiveScheduleNode(participant, "next", "schedule-stat-val")),
-      ) : null;
-      const wake = isAssistant && !paused && !participant.revoked && !meta.manualRelayOnly ? el("button", {
-        type: "button", className: "btn",
-        onClick: async () => {
-          const notice = `[우편함 확인 요청] ${participant.name}님, 기존에 연결한 ‘${roomName}’ 방을 지금 확인해 주세요. since는 생략해 주세요.`;
+      }) : null;
+
+      function schedule() {
+        const usual = assistantDefault(participant.ai_type).interval_minutes;
+        const fastKey = FAST_OFF + participant.participant_id;
+        let minutes = summary.intervalMin, fast = true;
+        try { fast = localStorage.getItem(fastKey) !== "1"; } catch { /* 켜진 것으로 본다 */ }
+        const near = el("p", { className: "field-hint" });
+        const custom = el("input", { id: "detail-member-interval", className: "input", type: "number", inputmode: "numeric",
+          min: "1", max: "43200", "aria-label": "직접 정한 분" });
+        const picks = el("div");
+        const notice = () => `[아르센 우편함] ${participant.name}, ‘${roomName}’ 방을 이제 ${minutes}분마다 확인해 주세요.` +
+          (fast ? " 답을 보낸 뒤 3분 동안은 35초 간격으로 다섯 번까지만 더 확인하고, 그다음에는 원래 간격으로 돌아가세요."
+            : " 답을 보낸 뒤에도 더 자주 확인하지 말고 이 간격만 지켜 주세요.") + " 열쇠와 연결 방법은 그대로입니다.";
+        const tell = el("div", { className: "ui-card", hidden: true },
+          el("p", { text: `바꾼 내용은 ${shownName}에게 알려야 적용됩니다.` }),
+          el("button", { type: "button", className: "btn btn-primary btn-block", onClick: async () => {
+            statusNotice.textContent = await copyText(notice())
+              ? `복사했습니다. ${shownName} 채팅에 보내 주세요.` : "자동 복사가 막혀 있습니다. 아래 글을 길게 눌러 복사해 주세요.";
+            preview.textContent = notice();
+          } }, icon("copy", "icon-sm"), "알릴 문구 복사"), el("p", { className: "key-box", hidden: true }));
+        const preview = tell.lastElementChild;
+        new MutationObserver(() => { preview.hidden = !preview.textContent; }).observe(preview, { childList: true });
+        const paint = () => {
+          near.textContent = `평소 ${minutes}분마다 확인${fast && minutes > 1 ? ", 대화 중에는 더 자주" : ""}`;
+          auto.setAttribute("aria-checked", String(minutes === usual));
+          custom.value = INTERVAL_PRESETS.includes(minutes) ? "" : String(minutes);
+          picks.replaceChildren(chips("확인 주기", INTERVAL_PRESETS.map((n) => [n, `${n}분`]), minutes, set));
+        };
+        async function set(next) {
+          if (next === minutes) return;
+          const before = minutes;
+          minutes = next;
+          paint();
           try {
-            await navigator.clipboard.writeText(notice);
-            statusNotice.textContent = "깨우기 문구를 복사했습니다.";
-          } catch { statusNotice.textContent = "브라우저가 클립보드 접근을 허용하지 않았습니다."; }
-        },
-      }, "깨우기 문구 복사") : null;
+            await update({ interval_minutes: next });
+            tell.hidden = false;
+            preview.textContent = "";
+          } catch (error) {
+            minutes = before;
+            paint();
+            statusNotice.textContent = errorMessage(error);
+          }
+        }
+        custom.addEventListener("change", () => {
+          const { minutes: next, error } = validateIntervalMinutesInput(custom.value);
+          if (error) { statusNotice.textContent = error; return; }
+          statusNotice.textContent = "";
+          void set(next);
+        });
+        const auto = switchRow({ title: "알아서 맞추기", on: minutes === usual,
+          sub: `${meta.label}에 맞는 주기를 씁니다. 평소에는 ${usual}분입니다.`,
+          onClick: () => {
+            if (minutes !== usual) return void set(usual);
+            auto.setAttribute("aria-checked", "false");
+            picks.querySelector("button")?.focus({ preventScroll: true });
+          } });
+        const often = switchRow({ title: "대화 중에는 더 자주", on: fast,
+          sub: "답한 뒤 3분 동안은 35초마다 다섯 번까지 보고, 그다음에는 원래 주기로 돌아갑니다.",
+          onClick: () => {
+            fast = !fast;
+            try { fast ? localStorage.removeItem(fastKey) : localStorage.setItem(fastKey, "1"); } catch { /* 이번 화면에서만 */ }
+            often.setAttribute("aria-checked", String(fast));
+            tell.hidden = false;
+            preview.textContent = "";
+            paint();
+          } });
+        paint();
+        return el("section", { className: "ui-section" }, el("h2", { text: "얼마나 자주 확인할까요?" }), near, auto, picks,
+          el("label", { className: "ui-inline" }, custom, el("span", { text: "분마다" })), often,
+          el("p", { className: "field-hint", text: `${josa(shownName, "은", "는")} 새 글이 없어도 확인할 때마다 자기 사용량을 조금 쓸 수 있습니다. 아끼려면 주기를 길게 두세요.` }),
+          tell);
+      }
 
-      // 재발급 · 끊기
-      const actionBox = el("div", { className: "field" });
+      const quick = working ? el("div", { className: "ui-links" },
+        participant.byok ? null : el("button", { type: "button", className: "ui-link", onClick: async () => {
+          const notice = `[우편함 확인 요청] ${participant.name}님, 기존에 연결한 ‘${roomName}’ 방을 지금 확인해 주세요. since는 생략해 주세요.`;
+          statusNotice.textContent = await copyText(notice)
+            ? `문구를 복사했습니다. ${shownName} 채팅에 보내 주세요.` : "브라우저가 클립보드 접근을 허용하지 않았습니다.";
+        } }, "지금 확인하라고 하기")) : null;
+      const talk = working && participant.agent_scope !== "read" ? el("button", { type: "button", className: "btn btn-primary btn-block ui-talk",
+        onClick: () => { closeSheet(); onWriteProbe?.(participant.participant_id); } }, "말 걸기") : null;
+
+      const profile = linkRow({ title: "이름과 얼굴 바꾸기", sub: "이름, 캐릭터, 내 사진", dataset: { openProfile: "" },
+        onClick: () => openProfileSheet(sheets, { participant, trigger, onUpdate: onUpdateParticipant, onAfterChange }) });
+
+      const profiles = profileFields("detail-member", participant);
+      const kindSelect = isAssistant ? el("select", { id: "member-ai-type", className: "select" },
+        ...PARTICIPANT_KINDS.filter((k) => k.kind === "assistant")
+          .map((k) => el("option", { value: k.ai_type, text: k.label }))) : null;
+      if (kindSelect) kindSelect.value = participant.ai_type || "other";
+      const harkNotice = el("p", { className: "field-hint",
+        text: "하크의 우편함 자동 연결 경로는 확인되지 않았습니다.",
+        hidden: kindSelect?.value !== "hark" });
+      kindSelect?.addEventListener("change", () => { harkNotice.hidden = kindSelect.value !== "hark"; });
+      const save = el("button", { type: "submit", className: "btn btn-block" }, "저장");
+      const memo = foldBox("쓰는 기기와 맡은 일", el("form", { className: "field", onSubmit: async (event) => {
+        event.preventDefault();
+        if (save.disabled) return;
+        save.disabled = true;
+        try {
+          await update({ ...profiles.values(), ...(kindSelect ? { ai_type: kindSelect.value } : {}) });
+          statusNotice.textContent = "저장했습니다.";
+        } catch (error) {
+          statusNotice.textContent = error?.code ? errorMessage(error) : error.message;
+        } finally { save.disabled = false; }
+      } }, profiles.element,
+      kindSelect ? el("label", { for: "member-ai-type", text: "비서 종류" }) : null, kindSelect, harkNotice, save));
+
+      const stage = (n, text) => el("div", { className: `stage-step${st.stage === n ? " is-active" : ""}`, text });
+      const detail = isAssistant && !meta.manualRelayOnly && onCheckConnection ? foldBox("연결 상태 자세히",
+        el("p", { className: "field-hint", text: st.detailText }),
+        paused ? null : el("div", { className: "stage-steps", "aria-label": "연결 단계" },
+          stage(1, "① 문구 만듦"), stage(2, "② 읽기 확인"), stage(3, st.stage === 3 ? `③ ${st.chipText}` : "③ 최근 확인")),
+        scheduled ? el("div", { className: "schedule-summary-grid" },
+          el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "설정 주기" }),
+            el("span", { className: "schedule-stat-val", text: summary.intervalLabel })),
+          el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "최근 확인 (서버 관측)" }),
+            buildLiveScheduleNode(participant, "last", "schedule-stat-val")),
+          el("div", { className: "schedule-stat" }, el("span", { className: "schedule-stat-label", text: "다음 확인 예정" }),
+            buildLiveScheduleNode(participant, "next", "schedule-stat-val"))) : null,
+        assistantConnectionCheck(() => onCheckConnection(participant.participant_id), null).element,
+        paused ? null : el("p", { className: "field-hint", text: SCHEDULE_HONESTY_NOTE })) : null;
+
+      const actionBox = el("section", { className: "ui-section ui-stack" });
       if (participant.is_owner) {
-        actionBox.appendChild(
-          el("p", {
-            className: "field-hint",
-            text: "공간 주인 기본 자리는 개별 폐기할 수 없습니다. 열쇠 교체는 [설정 → 공간 열쇠 재발급]에서 진행하세요.",
-          }),
-        );
+        actionBox.append(el("p", { className: "field-hint",
+          text: "공간 주인 기본 자리는 개별 폐기할 수 없습니다. 열쇠 교체는 [설정 → 공간 열쇠 재발급]에서 진행하세요." }));
       } else {
-        const reissueOpenBtn = el(
-          "button",
-          {
-            type: "button",
-            className: "btn btn-block",
-            onClick: () =>
-              openReissueSheet(sheets, {
-                participant,
-                trigger,
-                onReissue,
-                onAfterChange,
-              }),
-          },
-          icon("refresh", "icon-sm"),
-          participant.revoked ? "다시 열기 (새 열쇠 재발급)" : "열쇠 재발급",
-        );
         if (participant.byok && onByokUpdate && onByokDisconnect) {
-          actionBox.appendChild(manageByok(participant.byok, body => onByokUpdate(participant.participant_id, body),
+          actionBox.append(manageByok(participant.byok, body => onByokUpdate(participant.participant_id, body),
             () => onByokDisconnect(participant.participant_id), () => onAfterChange?.(), closeSheet));
-        } else if (!meta.manualRelayOnly) actionBox.appendChild(reissueOpenBtn);
-
+        } else if (!meta.manualRelayOnly) {
+          const guided = isAssistant && !participant.agent_scope && onReconnect;
+          actionBox.append(el("button", { type: "button", className: "btn btn-block", dataset: { reissue: "" },
+            onClick: () => guided ? onReconnect(participant)
+              : openReissueSheet(sheets, { participant, trigger, onReissue, onAfterChange, onInviteCopied }) },
+          icon("refresh", "icon-sm"), !isAssistant ? "새 입장 링크 만들기"
+            : participant.revoked ? "새 문구로 다시 열기" : "새 문구로 다시 연결"));
+        }
         if (!participant.revoked) {
-          const revokeBtn = makeTwoStepButton(
-            "끊기 (열쇠 폐기)",
-            "한 번 더 누르면 즉시 끊기",
-            "btn btn-danger btn-block",
-            async () => {
+          actionBox.append(makeTwoStepButton(isAssistant ? "연결 끊기" : "내보내기",
+            isAssistant ? "한 번 더 누르면 바로 끊습니다" : "한 번 더 누르면 바로 내보냅니다",
+            "btn btn-danger btn-block", async () => {
               try {
                 await onRevoke(participant.participant_id);
                 onAfterChange?.();
@@ -1024,22 +1065,12 @@ export function openParticipantDetailSheet(
               } catch (err) {
                 statusNotice.textContent = errorMessage(err);
               }
-            },
-          );
-          actionBox.appendChild(revokeBtn);
+            }),
+          el("p", { className: "field-hint", text: "끊으면 열쇠를 바로 못 쓰게 됩니다. 먼저 쓴 글은 남습니다." }));
         }
       }
-
-      const check = isAssistant && !meta.manualRelayOnly && onCheckConnection ? assistantConnectionCheck(
-        () => onCheckConnection(participant.participant_id),
-        paused || participant.revoked || participant.agent_scope === "read" ? null : () => {
-          closeSheet();
-          onWriteProbe?.(participant.participant_id);
-        },
-      ).element : null;
-      appendNodes(bodyBox, headerCard, toggle, check, paused || meta.manualRelayOnly ? null : stageTrack, observed,
-        isAssistant && !paused ? el("p", { className: "field-hint", text: SCHEDULE_HONESTY_NOTE }) : null,
-        wake, editForm, actionBox, statusNotice);
+      appendNodes(bodyBox, header, talk, toggle, scheduled ? schedule() : null, quick, statusNotice,
+        el("div", { className: "ui-rows" }, profile), memo, detail, actionBox);
     },
   });
 }
@@ -1047,22 +1078,24 @@ export function openParticipantDetailSheet(
 /** 모바일(≤768px) 참가자 목록 시트 (아래에서 올라옴) */
 export function openMobileMembersSheet(
   sheets,
-  { roomName, participants, trigger, onPickParticipant, onOpenAdd },
+  { participants, trigger, onPickParticipant, onOpenAdd, onOpenInvite },
 ) {
   sheets.openSheet({
-    title: `${roomName} 참가자 (${participants.length})`,
+    title: `참가자 ${participants.filter((p) => !p.revoked).length}명`,
     trigger,
     buildBody: (bodyBox) => {
       const addBtn = onOpenAdd ? el(
         "button",
         {
           type: "button",
-          className: "btn btn-primary btn-block",
+          className: "btn btn-primary btn-block ui-main",
           onClick: () => onOpenAdd(trigger),
         },
         icon("plus", "icon-sm"),
-        "참가자 넣기",
+        "비서 부르기",
       ) : null;
+      const inviteBtn = onOpenInvite ? el("button", { type: "button", className: "btn btn-block",
+        onClick: () => onOpenInvite(trigger) }, icon("users", "icon-sm"), "사람 초대하기") : null;
 
       const list = el("div", { className: "doc-list" });
       const filter = el("select", { className: "select", "aria-label": "참가자 역할 필터" },
@@ -1102,7 +1135,7 @@ export function openMobileMembersSheet(
       }
       filter.addEventListener("change", render);
       render();
-      appendNodes(bodyBox, addBtn, filter, list);
+      appendNodes(bodyBox, addBtn, list, inviteBtn, participants.length > 5 ? filter : null);
     },
   });
 }
@@ -1121,7 +1154,7 @@ export function openRoomCreateSheet(sheets, { trigger, onCreateRoom, onLoadOptio
         placeholder: "예: 내 비서들",
       });
       const errLine = el("p", { className: "composer-feedback", role: "alert", hidden: true });
-      const submitBtn = el("button", { type: "submit", className: "btn btn-primary btn-block" }, "방 만들기");
+      const submitBtn = el("button", { type: "submit", className: "btn btn-primary btn-block ui-main" }, "방 만들기");
 
       const optionHost = el("div");
       let options;
@@ -1156,7 +1189,7 @@ export function openRoomCreateSheet(sheets, { trigger, onCreateRoom, onLoadOptio
                 finish.focus({ preventScroll: true });
               } else {
                 closeSheet();
-                void onOpenRoom(created.room_id);
+                void onOpenRoom(created.room_id, true);
               }
             } catch (ex) {
               errLine.textContent = errorMessage(ex);
@@ -1165,17 +1198,16 @@ export function openRoomCreateSheet(sheets, { trigger, onCreateRoom, onLoadOptio
             }
           },
         },
-        el(
-          "div",
-          { className: "field" },
-          el("label", { className: "field-label", for: "new-room-name", text: "방 이름" }),
-          input,
-        ),
-        optionHost,
+        el("div", { className: "field" }, el("label", { className: "field-label", for: "new-room-name", text: "방 이름" }), input,
+          el("div", { className: "ui-chips" }, ["블로그 글쓰기", "가게 일", "가족 여행"].map((text) =>
+            el("button", { type: "button", className: "ui-chip", onClick: () => { input.value = text; input.focus(); } }, text)))),
+        foldBox("더 정하기", optionHost,
+          onOpenGift ? el("button", { type: "button", className: "ui-link", onClick: onOpenGift }, "방 선물") : null),
         errLine,
         submitBtn,
-        onOpenGift ? el("button", { type: "button", className: "btn", onClick: onOpenGift }, "방 선물") : null,
       );
+      bodyBox.append(el("h1", { tabindex: "-1", text: "어떤 일을 하는 방인가요?" }),
+        el("p", { className: "field-hint", text: "일 하나에 방 하나가 쓰기 편합니다. 이름은 나중에 바꿀 수 있습니다." }));
       bodyBox.appendChild(form);
     },
   });

@@ -39,7 +39,7 @@ it("publishes the singleton daily with suppression, exclusions and budgeted cach
   const empty = await worker.fetch(new Request("https://empty.test" + endpoint), bindings);
   expect(empty.status).toBe(200);
   expect(await empty.json()).toMatchObject({
-    version: "v2.20.0", updated_at: null, types: [], active_spaces: null, active_assistants_7d: null,
+    version: "v2.21.0", updated_at: null, types: [], active_spaces: null, active_assistants_7d: null,
   });
   expect(await readWriteEstimate(db)).toBe(0);
   await seedRoom("main");
@@ -71,7 +71,7 @@ it("publishes the singleton daily with suppression, exclusions and budgeted cach
   expect(response.headers.get("strict-transport-security")).toBe("max-age=15552000");
   const data = await response.json();
   expect(data).toEqual({
-    version: "v2.20.0", deployed_at: "2026-12-21",
+    version: "v2.21.0", deployed_at: "2026-12-26",
     updated_at: new Date(now() * 1000).toISOString(),
     types: [{ type: "claude", count: 3 }], other: true,
     active_spaces: "<3", active_assistants_7d: "3+",

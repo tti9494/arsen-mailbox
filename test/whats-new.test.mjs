@@ -69,7 +69,8 @@ it("handles denied and unwritable local storage", () => {
 });
 
 it("ships a valid feed in display order that lists only releases published on the status page", () => {
-  expect(validateNews(feed)).toEqual(feed.slice(0, 5)); // the dialog shows the newest five
+  // The page shows the newest five; the file may keep up to twenty.
+  expect(validateNews(feed)).toEqual(feed.slice(0, 5));
   for (const { version, date } of feed.filter((entry) => entry.version)) {
     expect(status.releases).toContainEqual(expect.objectContaining({ version, date }));
   }

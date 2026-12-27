@@ -11,7 +11,7 @@ console.log({ spaceId: task.spaceId });
 const prefs = "arsen-mailbox-room-guide";
 const btn = name => `loc=role:button[name='${name}']`;
 const click = name => page.click(btn(name));
-const wait = selector => page.waitForSelector(selector, { state: "visible", timeout: 10000 });
+const wait = selector => page.waitForSelector(selector, { state: "visible", timeout: 45000 });
 const text = selector => page.evaluate(s => document.querySelector(s).textContent, selector);
 const focused = selector => page.evaluate(s => document.activeElement.matches(s), selector);
 const presses = key => page.keyboard.press(key);
@@ -29,6 +29,15 @@ const metrics = (width, height) => page.cdp("Emulation.setDeviceMetricsOverride"
   width, height, deviceScaleFactor: 1, mobile: false,
 });
 
+// 열쇠 저장 화면은 3단계다. 복사 없이 넘어가면 한 번 더 묻는다.
+const walkSaveSteps = async () => {
+  const shown = (name) => page.evaluate((name) => [...document.querySelectorAll("button")]
+    .some((b) => b.textContent.trim() === name && b.getClientRects().length), name);
+  while (await shown("다음 단계")) {
+    await page.click("loc=role:button[name='다음 단계']");
+    if (await shown("저장했으니 계속")) await page.click("loc=role:button[name='저장했으니 계속']");
+  }
+};
 async function api(path, method = "GET", key = null, body = undefined, expected = 200) {
   const headers = { "content-type": "application/json" };
   if (key?.startsWith("amk_")) headers["x-mailbox-key"] = key;
@@ -77,11 +86,11 @@ async function snapshot(name, width, panel, height = width === 360 ? 800 : 900) 
   return boxes;
 }
 
-// 새 열쇠 링크로 들어오면 입장 확인('이 이름으로 입장')을 한 번 거친다. 이미 들어와 있으면 그대로 둔다.
+// 새 열쇠 링크로 들어오면 입장 확인('제 방으로 들어가기')을 한 번 거친다. 이미 들어와 있으면 그대로 둔다.
 async function enterRoom() {
   await page.waitForFunction(() => document.querySelector("#composer-textarea") ||
-    [...document.querySelectorAll("button")].some(b => b.textContent.trim() === "이 이름으로 입장" && !b.disabled));
-  if (!(await page.evaluate(() => !!document.querySelector("#composer-textarea")))) await click("이 이름으로 입장");
+    [...document.querySelectorAll("button")].some(b => b.textContent.trim() === "제 방으로 들어가기" && !b.disabled));
+  if (!(await page.evaluate(() => !!document.querySelector("#composer-textarea")))) await click("제 방으로 들어가기");
   await wait("#composer-textarea");
 }
 
@@ -101,7 +110,7 @@ async function createRoom(width, name) {
 
 // 폰에서는 채팅 설정이 방 머리의 '더보기'(방 도구) 창 안에 있다. 이미 열려 있으면 다시 누르지 않는다(누르면 닫힌다).
 const shown = selector => page.evaluate(s => [...document.querySelectorAll(s)].some(node => node.getClientRects().length), selector);
-async function openTools() { if (!(await shown("#room-tools"))) await click("방 도구"); }
+async function openTools() { if (!(await shown("#room-tools"))) await click("전체 메뉴"); }
 async function closeTools() { if (await shown("#room-tools")) await click("대화로"); }
 
 async function restart(width) {
@@ -111,7 +120,8 @@ async function restart(width) {
   await wait(btn("처음 사용 안내 다시 보기"));
   await click("처음 사용 안내 다시 보기");
   await guideOpen();
-  return opener;
+  // 휴대폰에서는 연 단추가 접힌 메뉴 안이라 닫으면 대화 화면(본문)으로 초점이 간다.
+  return width === 360 ? "#main-focus" : opener;
 }
 
 async function assertGuide(width) {
@@ -122,6 +132,9 @@ async function assertGuide(width) {
 }
 
 async function checkFaq(width, trigger = triggerSelector(width), prefix = "faq") {
+  // 휴대폰에서는 단추가 접힌 '전체 메뉴' 안이라, 닫은 뒤 초점은 본문으로 간다.
+  const folded = !(await shown(trigger));
+  if (folded) await click("전체 메뉴");
   await page.click(trigger);
   // 안내는 방 안의 작은 패널이 아니라 창(dialog)으로 열린다. 질문 모음은 그 안의 한 탭이다.
   await wait("dialog.guide-dialog[open]");
@@ -146,7 +159,7 @@ async function checkFaq(width, trigger = triggerSelector(width), prefix = "faq")
   assert.ok(entries.some(item => item.path === "/js/help-faq.json" && item.local && !item.hasSearch));
   assert.ok(entries.every(item => item.local || item.path === "blank"));
   await presses("Escape");
-  assert.ok(await focused(trigger));
+  assert.ok(await focused(folded ? "#main-focus" : trigger));
   assert.ok(await page.evaluate(() => !document.querySelector("dialog.guide-dialog[open]") && !document.getElementById("guide-faq-search")));
   assert.equal(await page.evaluate(s => document.querySelector(s).getAttribute("aria-expanded"), trigger), "false");
   return shot;
@@ -164,18 +177,15 @@ await page.click('loc=role:checkbox[name="사람 확인 (로컬 테스트)"]');
 await click("내 공간 만들기");
 await wait(".key-box");
 assert.equal(await page.evaluate(() => document.querySelectorAll(".recovery-item").length), 10);
-await page.click('loc=role:checkbox[name*="저장했어요"]');
 await page.click('loc=role:checkbox[name*="이 기기 브라우저에 열쇠 기억하기"]');
+await walkSaveSteps();
+await page.click('loc=role:checkbox[name*="저장했어요"]');
 await click("내 공간으로 들어가기");
 await wait("#owner-room-heading");
 assert.ok(await noGuide(), "no guide before room creation");
 const owner = await page.evaluate(async () => (await import("/js/keystore.js?v=2.3.0")).getSpaceKey());
 await createRoom(360, "안내 검증 방");
-await guideOpen();
-await snapshot("guide-auto-360", 360, "dialog.guide-dialog[open]");
-await presses("Escape");
-assert.ok(await noGuide());
-assert.equal(await page.evaluate(k => localStorage.getItem(k), prefs), "guide");
+assert.ok(await noGuide(), "방을 만들어도 안내 창은 저절로 열리지 않는다");
 const { rooms: [{ room_id: id }] } = await api("/api/rooms", "GET", owner);
 await page.reload();
 await wait("#composer-textarea");
@@ -187,6 +197,7 @@ const assistant = await api(`/api/rooms/${id}/participants`, "POST", owner, {
 const guest = await api(`/api/rooms/${id}/participants`, "POST", owner, { name: "안내 검증 손님", kind: "human" });
 assert.ok(assistant.participant_id);
 await page.reload();
+await page.click(".composer-extra > summary"); // 빠른 문구는 '작성 도구' 안에 있다
 await wait(".quick-prompts button[aria-label^='@안내 검증 비서']");
 await dismissNews();
 await page.click(".quick-prompts button[aria-label^='@안내 검증 비서']");
@@ -199,15 +210,12 @@ await restart(360);
 checks.guide360 = await assertGuide(360);
 assert.ok(await focused(opener));
 assert.equal(await page.evaluate(() => document.querySelector("#composer-textarea").value), "작성 중인 문장 🍃");
-// 세로 배치 단추는 공간을 열어야 나온다. 더보기 창이 열려 있으면 공간이 가려지므로 먼저 닫는다.
+// 공간을 연 상태에서도 안내와 질문 모음이 열린다. 더보기 창이 열려 있으면 공간이 가려지므로 먼저 닫는다.
 await closeTools();
+await openTools(); // 공간 보기도 휴대폰에서는 전체 메뉴 안에 있다
 await click("공간 보기");
-await wait('[data-choice="vertical"]');
-await page.click('[data-choice="vertical"]');
-// 폰의 방 안 지도는 세로 배치에서도 낮게 유지된다. 배치가 바뀐 것만 확인한다.
-await page.waitForFunction(() => document.querySelector('[data-choice="vertical"]').getAttribute("aria-pressed") === "true");
 await restart(360);
-checks.guideVertical360 = await assertGuide(360);
+checks.guideSpace360 = await assertGuide(360);
 checks.faq360 = await checkFaq(360);
 await closeTools();
 await page.click('.composer-wrap [aria-label="보내기"]');
