@@ -1,6 +1,6 @@
 import { LIMITS, Refused } from "./policy";
 import { requireSql, refusal } from "./transaction";
-import { addWriteEstimate, budgetGuard, DailyCapacity, STOP_TRAFFIC, type WriteCost } from "./budget";
+import { addWriteEstimate, budgetGuard, DailyCapacity, dayCount, STOP_TRAFFIC, type WriteCost } from "./budget";
 
 const day = (now: number) => now - now % 86400;
 export const minute = (now: number) => now - now % 60;
@@ -91,6 +91,17 @@ export async function takeSpaceLimit(
   await db.batch([...scope.guards, ...scope.updates]).catch(e => spaceRateError(db, space, now, e, repair));
 }
 
+// A room without a space has no allowance of its own, so each seat gets one space's worth a day.
+export async function requireSeatAllowance(db: D1Database, id: string, now: number, allocation: number) {
+  const spent = await db.prepare("SELECT " + dayCount + " AS spent").bind("seat_points", id, day(now)).first<number>("spent");
+  if (spent! >= allocation) throw new Refused("rate_limited", 86400 - now % 86400);
+}
+
+export function addSeatPoints(db: D1Database, id: string, now: number, cost: number) {
+  return db.prepare("INSERT INTO rate_hits(bucket,subject,window_start,count) VALUES('seat_points',?,?,?)" +
+    " ON CONFLICT(bucket,subject,window_start) DO UPDATE SET count=count+excluded.count").bind(id, day(now), cost);
+}
+
 export function participantReadGuard(db: D1Database, id: string, now: number) {
   return requireSql(db, "rate_limited",
     "EXISTS(SELECT 1 FROM participants WHERE id=? AND (read_minute!=? OR read_count<?))",
@@ -103,11 +114,12 @@ export function advanceParticipantRead(db: D1Database, id: string, now: number) 
 }
 
 export async function takeParticipantRead(db: D1Database, id: string, now: number, space: string | null, allocation: number, readCost: number) {
+  if (!space) await requireSeatAllowance(db, id, now, allocation);
   const scope = space ? spaceLimit(db, space, now, false, readCost, STOP_TRAFFIC, allocation) : null;
   const results = await db.batch([
     participantReadGuard(db, id, now),
     ...(scope ? [...scope.guards, ...scope.updates] : [
-      budgetGuard(db, day(now), STOP_TRAFFIC, 3), addWriteEstimate(db, day(now), 3),
+      budgetGuard(db, day(now), STOP_TRAFFIC, 3), addWriteEstimate(db, day(now), 3), addSeatPoints(db, id, now, 3),
     ]),
     advanceParticipantRead(db, id, now),
   ]).catch(e => { throw refusal(e) ?? e; });
