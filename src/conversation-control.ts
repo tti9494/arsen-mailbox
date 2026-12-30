@@ -59,8 +59,10 @@ export function memberVisibility(message: string, member: string, room: string) 
   return "(NOT EXISTS(SELECT 1 FROM rooms WHERE id=" + room +
     " AND leader_participant_id IS NOT NULL AND leader_participant_id<>" + member + ")" +
     " OR " + message + " IN (SELECT id FROM messages WHERE id=" + message + " AND participant_id=" + member + ")" +
-    " OR EXISTS(SELECT 1 FROM question_targets WHERE participant_id=" + member +
-    " AND (question_id=" + message + " OR preceding_reply_id=" + message + ")))";
+    " OR EXISTS(SELECT 1 FROM question_targets WHERE question_id=" + message + " AND participant_id=" + member + ")" +
+    // The turn before mine is found through its own reply, so each post costs a fixed few rows however many turns I had.
+    " OR EXISTS(SELECT 1 FROM question_targets prior CROSS JOIN question_targets mine ON mine.question_id=prior.question_id" +
+    " AND mine.participant_id=" + member + " WHERE prior.reply_id=" + message + " AND mine.preceding_reply_id=" + message + "))";
 }
 
 export function imageConversationGuard(db: D1Database, room: string, member: string, imageId: number) {

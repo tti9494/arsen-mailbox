@@ -52,7 +52,7 @@ import { roomAi, spaceAi } from "./assistant-api";
 import { mutateChatAction, reactionIds } from "./chat-actions";
 import { MAX_DAILY_POST_LIMIT, MAX_ROOM_PARTICIPANTS, MAX_ROOMS, SPACE_LIMITS } from "./brand";
 import {
-  capStage, DailyCapacity, dayCount, dayStart, estimateBindings, estimatedWrites, recentCapacity, roomDeletionCost,
+  capStage, DailyCapacity, dayCount, dayStart, estimateBindings, estimatedWrites, pollCharge, recentCapacity, roomDeletionCost,
   spaceDailyWriteLimit, spaceRevocationCost, STOP_MUTATIONS, STOP_TRAFFIC, type WriteCost,
 } from "./budget";
 import { accountRoute } from "./account";
@@ -491,13 +491,9 @@ async function rooms(env: Env, space: Space, method: string, body: Body, url: UR
   const db = env.DB;
   if (method === "GET") {
     const now = nowSeconds();
-    // Reserve for the roster and bounded history lookup in each room.
-    const cost = "MAX(2,(SELECT COALESCE(SUM(5+CASE WHEN s.retention_days IS NOT NULL AND ?-s.retention_days*86400>=" +
-      " (SELECT created_at FROM messages WHERE room_id=r.id ORDER BY id LIMIT 1)" +
-      " THEN 1+(3*s.retention_days+99)/50 ELSE 0 END),0)" +
-      " FROM rooms r JOIN spaces s ON s.id=r.owner_id WHERE r.owner_id=?))";
     spaceReadHeadroom(space.usage, now, true, space.allocation, 2);
-    const scope = spaceLimit(db, space.id, now, true, [cost, now, space.id], STOP_TRAFFIC, space.allocation);
+    const { active_spaces } = await recentCapacity(db, now);
+    const scope = spaceLimit(db, space.id, now, true, 2, STOP_TRAFFIC, space.allocation);
     const batch = await db.batch<{ room_id: string; last_message: string | null; body_seal: string; body_hash: string; participants_json: string; unread_partial: number; preview_partial: number; assistant_auto_reply: number; leader_participant_id: string | null; ai_chain_limit: number; conversation_rev: number }>([
       space.guard, ...scope.guards, ...scope.updates,
       db.prepare(
@@ -537,6 +533,10 @@ async function rooms(env: Env, space: Space, method: string, body: Body, url: UR
         " ORDER BY COALESCE(m.created_at,d.created_at) DESC,d.room_id",
       ).bind(now, Number.MIN_SAFE_INTEGER, space.id),
     ]).catch(e => spaceRateError(db, space.id, now, e));
+    // The limits and the minimum are settled before the scan; the rows it read are known only now.
+    const extra = pollCharge(active_spaces, batch.at(-1)!.meta.rows_read) - 2;
+    if (extra > 0) await db.prepare("UPDATE spaces SET request_write_estimate=request_write_estimate+? WHERE id=? AND request_day=?")
+      .bind(extra, space.id, now - now % 86400).run();
     const rooms = await Promise.all(batch.at(-1)!.results.map(async ({ body_seal, body_hash, participants_json, unread_partial, preview_partial, ...room }) => ({
       ...room, conversation: publicConversation(room), assistant_auto_reply: room.assistant_auto_reply !== 0, last_message: room.last_message === null ? null : await openBody(env, room.room_id, body_hash, body_seal, room.last_message),
       unread_partial: Boolean(unread_partial), preview_partial: Boolean(preview_partial), participants: JSON.parse(participants_json),

@@ -12,10 +12,10 @@ import {
   addWriteEstimate, budgetGuard, DailyCapacity, dayCount, dayStart,
   pollCharge, recentCapacity, refreshCapacityOnRefusal, requireCapacity, spaceDailyWriteLimit, SLOW_READS, STOP_MUTATIONS, STOP_TRAFFIC,
 } from "./budget";
-import { minute, participantReadGuard, spaceLimit, spaceReadHeadroom, takeParticipantRead, takeSpaceLimit, type SpaceReadUsage } from "./traffic";
+import { addSeatPoints, minute, participantReadGuard, requireSeatAllowance, spaceLimit, spaceReadHeadroom, takeParticipantRead, takeSpaceLimit, type SpaceReadUsage } from "./traffic";
 import { reusableTicket, verifyReusableTicket } from "./send-confirmation";
 import { requireSql, refusal } from "./transaction";
-import { rejectRecentlyDenied, rememberDenied } from "./auth-window";
+import { countRefusedReads, rejectBusyReader, rejectRecentlyDenied, rememberDenied } from "./auth-window";
 import { api, apiError, capacityReadRoute, serveAsset } from "./v2";
 import { chainLimit, chainParent, conversationColumns, conversationGuard, imageConversationGuard, memberVisibility, publicConversation, type ConversationPolicy } from "./conversation-control";
 import { recordKeyIssuance } from "./key-issuance";
@@ -468,6 +468,7 @@ export async function authenticate(
   const hash = key ? await (agentRequest ? agentKeyHash(key) : sha256hex(key)) : "";
   const credential = roomId + ":" + hash;
   rejectRecentlyDenied(env.DB, source, credential, now);
+  if (bucket === "read") rejectBusyReader(env.DB, credential, now);
   const epoch = await currentEpoch(env);
   if (await exhausted(env, "auth_fail", source)) throw new Refused("rate_limited");
   if (!key) {
@@ -533,7 +534,12 @@ interface Message {
 /** Reads a page, then in ONE batch issues a ticket and moves the read position, both only while the
  * credential is still live. A revoke that commits first yields 403 and nothing is returned; the read position
  * moves only together with a successful ticket, so a failed read can be repeated with the same `since`. */
-export async function readWithTicket(
+export function readWithTicket(...args: Parameters<typeof readPage>): ReturnType<typeof readPage> {
+  const [env, who] = args;
+  return countRefusedReads(env.DB, who, nowSeconds(), () => readPage(...args));
+}
+
+async function readPage(
   env: Env,
   who: Participant,
   since: number | null,
@@ -559,6 +565,7 @@ export async function readWithTicket(
     throw new Refused("rate_limited", 60 - now % 60);
   const spaceRemaining = who.space_id ? spaceReadHeadroom(who, now, Boolean(who.space_guard), allocation, minimum) : Infinity;
   if (STOP_TRAFFIC - estimate < minimum) throw new DailyCapacity(now);
+  if (!who.space_id) await requireSeatAllowance(db, who.id, now, allocation);
   // Near the ceiling bound the cost even when the exact quote is rejected by the transaction.
   const size = Math.min(spaceRemaining, STOP_TRAFFIC - estimate) < 300 ? 4 : HISTORY_PAGE;
   const seek = size === HISTORY_PAGE;
@@ -569,13 +576,26 @@ export async function readWithTicket(
     !(resume && requestedStart === resume);
   // A busy reader may catch up during cooldown, but cannot replay pages it has already received.
   const start = cooling ? Math.max(requestedStart, who.last_read_id, resume) : requestedStart;
+  // Human posts already found hidden from this seat, under the same room rule, retention period and erasures.
+  const hiddenMark = ["human_seen", [who.id, who.space_id, who.conversation_rev, who.retention_rev].join(":"), now - now % 86400] as const;
   let indexedHumanId = 0;
   if (cooling) {
-    const newest = await db.prepare("SELECT id,created_at FROM messages WHERE room_id=? AND human_origin=1 AND id>? ORDER BY id DESC LIMIT 1")
-      .bind(who.room_id, start).first<{ id: number; created_at: number }>();
-    if (!newest || newest.created_at <= cutoff) throw new Refused("rate_limited", guardedAt + cooldown - now);
+    const newest = await db.prepare("SELECT id,created_at," + dayCount + " AS hidden FROM messages" +
+      " WHERE room_id=? AND human_origin=1 AND id>? ORDER BY id DESC LIMIT 1")
+      .bind(...hiddenMark, who.room_id, start).first<{ id: number; created_at: number; hidden: number }>();
+    if (!newest || newest.created_at <= cutoff || newest.id <= newest.hidden) throw new Refused("rate_limited", guardedAt + cooldown - now);
     indexedHumanId = newest.id;
   }
+  // A read refused after its scan still pays for the scan.
+  const refuseScanned = async (reason: unknown, cost: number, hidden = 0): Promise<never> => {
+    await db.batch([
+      ...(who.space_id ? spaceLimit(db, who.space_id, now, Boolean(who.space_guard), cost, STOP_TRAFFIC, allocation).updates
+        : [addWriteEstimate(db, dayStart(), cost), addSeatPoints(db, who.id, now, cost)]),
+      ...(hidden ? [db.prepare("INSERT INTO rate_hits(bucket,subject,window_start,count) VALUES(?,?,?,?)" +
+        " ON CONFLICT(bucket,subject,window_start) DO UPDATE SET count=MAX(count,excluded.count)").bind(...hiddenMark, hidden)] : []),
+    ]);
+    throw reason;
+  };
   const window = backward ? historyTail("?5", "?6", "?7", "?8", size, seek) :
     historyScan("?5", "?6", "?7", "?8", undefined, size, seek);
   const { results, meta } = await env.DB.prepare(
@@ -616,7 +636,9 @@ export async function readWithTicket(
   const progress = Math.max(delivered, scanNext);
   const catchingUp = indexedHumanId > delivered && more && progress > start;
   if (cooling && freshHumanId <= who.last_read_id && !catchingUp)
-    throw new Refused("rate_limited", guardedAt + cooldown - now);
+    // This page reached the newest human post; from a later `since` it says nothing about the posts before it.
+    return refuseScanned(new Refused("rate_limited", guardedAt + cooldown - now), pollCharge(0, meta.rows_read),
+      start === Math.max(who.last_read_id, resume) ? indexedHumanId : 0);
   const context = who.space_id && ids.length ? await questionContext(db, who.room_id, ids, cutoff) : null;
   const actionIds = watchedReactions && who.space_id && who.kind === "human"
     ? [...new Set([...watchedReactions, ...page.map((m) => m.id)])] : null;
@@ -689,7 +711,7 @@ export async function readWithTicket(
       minute(now), estimate >= STOP_MUTATIONS ? -1 : now - (who.space_guard ? 900 : 180),
       scanNext, updateScan ? 1 : 0, who.retention_rev, Math.max(start, scanNext)),
   ) - 1;
-  if (!who.space_id) statements.push(addWriteEstimate(db, dayStart(), readCost));
+  if (!who.space_id) statements.push(addWriteEstimate(db, dayStart(), readCost), addSeatPoints(db, who.id, now, readCost));
   const questionIndex = context?.byId.size ? statements.push(
     questionStates(db, who.room_id, [...context.byId.keys()], cutoff),
   ) - 1 : -1;
@@ -721,8 +743,9 @@ export async function readWithTicket(
       const retryAt = freshHumanId <= activity.last_read_id && cooldownEnd > now
         ? cooldownEnd
         : now - (now % window) + window;
-      throw new Refused("rate_limited", Math.max(1, retryAt - nowSeconds()));
+      return refuseScanned(new Refused("rate_limited", Math.max(1, retryAt - nowSeconds())), readCost);
     }
+    if (reason && reason.code !== "forbidden") return refuseScanned(reason, readCost);
     throw reason ?? e;
   }
   const questions = context ? decorateQuestionStates(resultsByStatement[questionIndex]?.results ?? [], context) : [];
@@ -1182,8 +1205,14 @@ async function participantRoute(request: Request, env: Env, url: URL, roomId: st
     try {
       // The key is accepted in the header only: this address is meant to be polled and would fill access logs.
       if (q.has("k")) throw new Refused("forbidden");
-      const who = await authenticate(env, request, roomId, keyFrom(request, url), "read", false, 2, "read", true);
-      return json({ new: await hasNewPosts(env.DB, who, nowSeconds()) });
+      const who = await authenticate(env, request, roomId, keyFrom(request, url), "read", true, 2, "read", true);
+      const now = nowSeconds(), allocation = spaceDailyWriteLimit(env.SPACE_DAILY_WRITE_LIMIT);
+      await countRefusedReads(env.DB, who, now, async () => {
+        // Past the day's allowance the answer is known before the admission transaction.
+        if (who.space_id) spaceReadHeadroom(who, now, false, allocation, 2);
+        await takeParticipantRead(env.DB, who.id, now, who.space_id, allocation, 2);
+      });
+      return json({ new: await hasNewPosts(env.DB, who, now) });
     } catch (e) {
       if (e instanceof DailyCapacity) throw e;
       if (e instanceof Refused) return e.retryAfter ? retry(e) : error(e.code, false);

@@ -54,8 +54,9 @@ export async function readWriteEstimate(db: D1Database, start = dayStart()) {
 
 type CapacitySnapshot = { estimate: number; active_spaces: number };
 export function pollCharge(activeSpaces: number, scannedMessages: number) {
-  // Each admission touches the shared estimator. At larger tenant counts the read ceiling can bind first.
-  return Math.max(2, Math.ceil((20 + 4 * activeSpaces + scannedMessages) / 50));
+  // An admission sums the day's spaces at most twice: once in its guard and once when the per-minute snapshot is cold.
+  // At larger tenant counts the read ceiling can bind first.
+  return Math.max(2, Math.ceil((20 + 2 * activeSpaces + scannedMessages) / 50));
 }
 
 export type WriteCost = number | readonly [string, ...(string | number)[]];

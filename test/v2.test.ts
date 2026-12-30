@@ -1192,7 +1192,8 @@ describe("security review repairs", () => {
     expect(rooms).toHaveLength(1);
     expect(rooms[0]).toMatchObject({ room_id: other.room_id, unread_count: 0, unread_partial: true, preview_partial: true, last_message: null });
 
-    const points = DEFAULT_SPACE_DAILY_WRITE_LIMIT - 3;
+    // The list pays for the rows it read, at least two points, so one point left is a spent space.
+    const points = DEFAULT_SPACE_DAILY_WRITE_LIMIT - 1;
     await db.prepare("UPDATE spaces SET request_day=?,request_count=2,request_write_estimate=? WHERE id=?")
       .bind(dayStart(), points, s.space_id).run();
     // 20261205: a spent space still reads its room list, read-only and without charging; a write keeps the space notice.

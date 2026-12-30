@@ -83,6 +83,7 @@ export function isPreviewBot(headers: Headers): boolean {
 export const LIMITS: Record<string, [number, number]> = {
   push_read: [120,60],
   read: [20, 60], // per participant
+  new_scan: [20_000, 86400], // hidden posts passed over by new-post checks, per space; past it each check looks at a few
   send: [6, 60], // per participant
   send_day: [200, 86400], // per participant
   image_upload: [2, 60], // successful attachments per participant
